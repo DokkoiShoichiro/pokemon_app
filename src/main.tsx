@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type SetStateActi
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
-  actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, species, statNames,
+  actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, statNames,
   summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
-  AbilitySelect, BattleConditions, BuildFields, BuildSelect, MoveSelect, NumberField, Panel, Search, Select, StatStrip, recordName,
+  AbilitySelect, BattleConditions, BuildFields, BuildSelect, MoveSelect, NumberField, Panel, Select, SpeciesSelect, StatStrip, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
 import { learnedAttacks } from './learnsets.ts';
@@ -238,7 +238,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
       </Panel>
       <Panel title="相手の攻撃" step="↗">
         <div className="form-grid">
-          <Search label="相手のポケモン・フォルム" value={opponent} choices={species}
+          <SpeciesSelect label="相手のポケモン・フォルム" value={opponent}
             onChange={name => {
               clear(); setOpponent(name); setAbility('');
               if (!learnedAttacks(name).includes(move)) setMove('');

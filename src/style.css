@@ -74,6 +74,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   padding: 8px 10px; font-size: 14px; color: var(--text);
 }
 .field input::placeholder { color: #68766d; }
+.species-select { display: grid; gap: 8px; min-width: 0; }
+.species-select input, .species-select select { font-size: 16px; }
+.species-select .note { margin: 0; }
 .search { position: relative; }
 .search-menu {
   position: absolute; top: calc(100% + 3px); z-index: 5; width: 100%; max-height: 235px; overflow-y: auto;

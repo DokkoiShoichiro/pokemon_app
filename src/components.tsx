@@ -37,6 +37,30 @@ export function MoveSelect({ label, value, choices, onChange, empty = '覚える
   </Select>;
 }
 
+const speciesOptions = species.map(id => ({ id, name: jp(id), searchText: `${jp(id)} ${id}`.normalize('NFKC').toLowerCase() }))
+  .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+
+export function SpeciesSelect({ label, value, onChange }: {
+  label: string; value: string; onChange: (name: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const searchText = query.trim().normalize('NFKC').toLowerCase();
+  const filtered = speciesOptions.filter(option => option.searchText.includes(searchText));
+
+  return <div className="species-select">
+    <label className="field"><span>ポケモン名で絞り込む</span>
+      <input type="search" value={query} placeholder="例 フライゴン" autoComplete="off"
+        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+        onChange={event => setQuery(event.target.value)} />
+    </label>
+    <Select label={label} value={value} onChange={name => { onChange(name); setQuery(''); }}>
+      {!filtered.some(option => option.id === value) && <option value={value}>{jp(value)}</option>}
+      {filtered.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </Select>
+    {!filtered.length && <p className="note" role="status">検索に一致するポケモンがありません。</p>}
+  </div>;
+}
+
 export function Search({ label, value, choices, onChange, empty, placeholder }: {
   label: string; value: string; choices: string[]; onChange: (v: string) => void; empty?: string; placeholder?: string;
 }) {
@@ -113,7 +137,7 @@ export function BuildFields({ build, onChange }: { build: Build; onChange: (valu
   const update = (patch: Partial<Build>) => onChange({ ...build, ...patch });
   return <>
     <div className="form-grid">
-      <Search label="ポケモン・フォルム" value={build.species} choices={species}
+      <SpeciesSelect label="ポケモン・フォルム" value={build.species}
         onChange={name => update({ species: name, ability: abilitiesFor(name)[0] ?? '' })} />
       <label className="field"><span>育成メモ</span><input value={build.label} maxLength={60}
         placeholder="例 物理アタッカー" onChange={e => update({ label: e.target.value })} /></label>
