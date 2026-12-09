@@ -9,26 +9,39 @@
   <body>
     <main id="startup-status" aria-live="polite" style="max-width: 34rem; margin: 12vh auto; padding: 1rem; font: 1rem system-ui, sans-serif;">
       <p id="startup-message">対戦ラボを読み込んでいます…</p>
+      <p id="startup-error" hidden></p>
       <a id="startup-retry" href="?reload=1" hidden>最新版を読み直す</a>
       <noscript><p>対戦ラボを使うには、ブラウザで JavaScript を有効にしてください。</p></noscript>
     </main>
     <div id="root"></div>
     <script>
       (function () {
-        function showRetry() {
+        function showRetry(error) {
           var message = document.getElementById('startup-message');
           var retry = document.getElementById('startup-retry');
+          var detail = document.getElementById('startup-error');
           if (!message || !retry) return;
           message.textContent = '対戦ラボをまだ読み込めていません。';
+          if (error && detail && detail.hidden) {
+            detail.textContent = error;
+            detail.hidden = false;
+          }
           var url = new URL(window.location.href);
           url.searchParams.set('reload', Date.now());
           retry.href = url.href;
           retry.hidden = false;
         }
         window.addEventListener('error', function (event) {
-          if (event.target === window || event.target.tagName === 'SCRIPT') showRetry();
+          if (event.target === window) {
+            showRetry('起動エラー: ' + (event.message || 'JavaScriptを実行できませんでした。'));
+          } else if (event.target && event.target.tagName === 'SCRIPT') {
+            showRetry('読み込みエラー: JavaScriptを読み込めませんでした。');
+          }
         }, true);
-        window.setTimeout(showRetry, 8000);
+        window.addEventListener('unhandledrejection', function (event) {
+          showRetry('起動エラー: ' + (event.reason && event.reason.message || '処理を完了できませんでした。'));
+        });
+        window.setTimeout(function () { showRetry('アプリの起動に時間がかかっています。'); }, 8000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

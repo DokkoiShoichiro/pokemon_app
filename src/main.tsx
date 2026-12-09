@@ -10,6 +10,7 @@ import {
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
 import { learnedAttacks } from './learnsets.ts';
+import ReverseWorker from './reverse.worker.ts?worker';
 import './style.css';
 
 type Tab = 'reverse' | 'forward' | 'roster';
@@ -198,25 +199,29 @@ function Reverse({ records }: { records: BuildRecord[] }) {
     const start = before ? Number(before) : max;
     const end = mode === 'hp' ? Number(after) : start - Number(loss);
     if (end === 0 && !before) { setError('ひんしの場合は攻撃前HPを入力してください。'); return; }
-    setBusy(true);
-    const calcWorker = new Worker(new URL('./reverse.worker.ts', import.meta.url), { type: 'module' });
-    worker.current = calcWorker;
-    calcWorker.onmessage = (e: MessageEvent<{ result?: ReturnType<typeof reverseDamage>; error?: string }>) => {
-      setResult(e.data.result);
-      setError(e.data.error ?? '');
-      setBusy(false);
-      calcWorker.terminate();
-      worker.current = null;
-    };
-    calcWorker.onerror = () => {
-      setError('計算を開始できませんでした。もう一度お試しください。');
-      setBusy(false);
-      calcWorker.terminate();
-      worker.current = null;
-    };
     const args: Parameters<typeof reverseDamage> = [opponent, ability, item, defender, move, conditions,
       { before: start, loss: start - end, fainted: end === 0 }];
-    calcWorker.postMessage(args);
+    function finish(data: { result?: ReturnType<typeof reverseDamage>; error?: string }) {
+      worker.current?.terminate();
+      worker.current = null;
+      setResult(data.result);
+      setError(data.error ?? '');
+      setBusy(false);
+    }
+    function calculateOnPage() {
+      try { finish({ result: reverseDamage(...args) }); }
+      catch (err) { finish({ error: message(err) }); }
+    }
+    setBusy(true);
+    try {
+      const calcWorker = new ReverseWorker();
+      worker.current = calcWorker;
+      calcWorker.onmessage = event => finish(event.data);
+      calcWorker.onerror = event => { event.preventDefault(); calculateOnPage(); };
+      calcWorker.postMessage(args);
+    } catch {
+      calculateOnPage();
+    }
   }
 
   return <div className="workbench">
