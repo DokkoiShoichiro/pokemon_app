@@ -1,1 +1,47 @@
-# pokemon_app
+# 対戦ラボ
+
+ポケモンチャンピオンズのシングル対戦（Lv.50）向けの非公式ツールです。育成個体の管理、登録個体同士のダメージ計算、実測値からの相手候補の逆算ができます。
+
+## 起動
+
+Node.js 22.12以降を使用してください。
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+```
+
+ゲストにはサンプル個体が2件あります。ゲストの編集は利用中のブラウザに保存されます。アカウント側の個体一覧はログインすると表示されます。
+
+## 被ダメージの逆算
+
+1. 自分の育成個体、相手のフォルム、攻撃技を選びます。
+2. 判明している特性や持ち物を指定します。不明の場合は対応する候補を比較します。天候、急所、やけど、壁、能力ランクや条件付き特性を必要に応じて指定します。
+3. 攻撃前後のHPまたはHPの減少量を入力します。攻撃前HPを省略した場合は満タンとして計算します。攻撃でひんしになった場合は、攻撃前HPも入力してください。
+4. 一致した候補から、攻撃または特攻への性格補正、能力ポイント、特性、持ち物を確認できます。同じ補正の性格や同じ乱数を出す持ち物はグループを開くと確認できます。一致する乱数の個数は、その型の採用確率を表しません。
+
+単発技への1回の被弾が対象です。連続技、固定ダメージ、別の能力値を使う攻撃、性別や行動順などの追加情報を必要とする一部の特性・技は対象外です。別の能力への配分は特定できません。メガシンカや戦闘中の変化は観測時のフォルムを指定してください。初版は選んだ技の習得可否や、レギュレーションごとの出場条件を判定しません。
+
+## Googleログインと同期
+
+1. Supabaseプロジェクトを作成し、[育成個体テーブルのマイグレーション](supabase/migrations/20261209000000_builds.sql)を適用します。
+2. Google Cloudで OAuth ウェブアプリを設定します。Google側に登録するリダイレクトURIは Supabase の Google プロバイダー画面に記載されたコールバックURLです。
+3. Supabase AuthでGoogleプロバイダーを有効にし、Google OAuthのクライアントIDとシークレットを設定します。AuthのURL設定では本番のWebアプリURLを Site URL に設定し、ログインを試す開発URLも Redirect URLs に登録します。
+4. [.env.example](.env.example) を参考に `VITE_SUPABASE_URL` と `VITE_SUPABASE_PUBLISHABLE_KEY` を設定してください。GoogleのシークレットやSupabaseのサービスロールキーをフロントエンド環境変数に入れないでください。
+5. スマホとPCで同じGoogleアカウントにログインし、片方で保存した個体が別端末で再読み込みすると表示されることを確認します。別アカウントでは別の個体一覧が表示されます。
+
+個体へのアクセスは Supabase の行レベルセキュリティで所有者に限定しています。保存と削除はバージョンを照合し、別端末で変更済みなら競合を表示します。
+
+## GitHub Pagesへの配信
+
+1. リポジトリの **Settings → Pages → Build and deployment** で、Source に **GitHub Actions** を選びます。非公開リポジトリでPagesを利用するには対応プランが必要です。個人リポジトリのPagesサイトは一般に公開されます。
+2. 同期を有効にする場合は **Settings → Secrets and variables → Actions → Variables** に `VITE_SUPABASE_URL` と `VITE_SUPABASE_PUBLISHABLE_KEY` を登録します。Supabase Authの Site URL と Redirect URLs には `https://dokkoishoichiro.github.io/pokemon_app/` のように、リポジトリ名と末尾のスラッシュを含めた公開URLを設定します。
+3. `main` に変更を反映すると [Pagesワークフロー](.github/workflows/pages.yml) がテストと配信を実行します。変数を後から設定した場合は Actions の **Deploy GitHub Pages → Run workflow** で再ビルドできます。実際の公開URLはデプロイ結果で確認できます。
+
+PagesはWeb画面と計算用ファイルを配信します。ログインと育成個体の保存はSupabaseが担当します。同期用の変数がない状態でも、ブラウザ内の計算とゲスト保存を利用できます。
+
+## データ
+
+計算エンジンは [@smogon/calc 0.12.0](https://www.npmjs.com/package/@smogon/calc/v/0.12.0)（Championsルール）に固定しています。特性候補に [Pokémon Showdownの図鑑データ](https://github.com/smogon/pokemon-showdown/blob/59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4/data/pokedex.ts)、日本語名に [PokéAPIの名称データ](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv) を使用しています。[ライセンス表記](public/third-party-notices.txt)

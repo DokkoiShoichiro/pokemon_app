@@ -1,0 +1,202 @@
+import { calculate, Field, Generations, Move, Pokemon, toID, type StatID, type State } from '@smogon/calc';
+import translations from './names.json' with { type: 'json' };
+import speciesAbilities from './species-abilities.json' with { type: 'json' };
+
+export const champions = Generations.get(0);
+export const stats = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
+export const statNames = { hp: 'HP', atk: '攻撃', def: '防御', spa: '特攻', spd: '特防', spe: '素早さ' };
+export type Points = Record<StatID, number>;
+export type Build = { label: string; species: string; nature: string; ability: string; item: string; points: Points };
+export type BuildRecord = Build & { id: string; version: number };
+export type SideState = {
+  boosts: Partial<Points>;
+  status: NonNullable<State.Pokemon['status']>;
+  abilityOn: boolean;
+  hp?: number;
+  hpCondition?: 'half' | 'third';
+};
+export type Conditions = {
+  attacker: SideState;
+  defender: SideState;
+  weather?: State.Field['weather'];
+  terrain?: State.Field['terrain'];
+  critical: boolean;
+  reflect: boolean;
+  lightScreen: boolean;
+  auroraVeil: boolean;
+};
+
+const labels: Record<string, string> = translations;
+const abilityMap: Record<string, string[]> = speciesAbilities;
+export const jp = (name: string) => labels[name] ?? name;
+export const species: string[] = [...champions.species].map(x => x.name);
+export const natures: string[] = [...champions.natures].map(x => x.name);
+export const items: string[] = [...champions.items].map(x => x.name);
+export const moves = [...champions.moves].filter(x => x.category !== 'Status').map(x => x.name);
+export const abilitiesFor = (name: string) => abilityMap[name] ?? [];
+export const emptyPoints = (): Points => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+export const newBuild = (species = 'Garchomp'): Build => ({
+  label: '', species, ability: abilitiesFor(species)[0] ?? '', nature: 'Serious', item: '', points: emptyPoints(),
+});
+
+export const defaultConditions = (): Conditions => ({
+  attacker: { boosts: {}, status: '', abilityOn: false },
+  defender: { boosts: {}, status: '', abilityOn: false },
+  critical: false, reflect: false, lightScreen: false, auroraVeil: false,
+});
+
+export function validateBuild(build: Build) {
+  if (!species.includes(build.species) || !natures.includes(build.nature)) return 'ポケモンと性格を選んでください。';
+  if (!abilitiesFor(build.species).includes(build.ability)) return 'このフォルムの特性を選んでください。';
+  if (build.item && !items.includes(build.item)) return '持ち物を選び直してください。';
+  if (stats.some(stat => !Number.isInteger(build.points[stat]) || build.points[stat] < 0 || build.points[stat] > 32)) {
+    return '能力ポイントは各能力に0〜32の整数を振れます。';
+  }
+  if (stats.reduce((total, stat) => total + build.points[stat], 0) > 66) return '能力ポイントの合計は66以下にしてください。';
+  return '';
+}
+
+function pokemon(build: Build, side?: SideState) {
+  const options = {
+    nature: build.nature, evs: build.points, ability: build.ability, item: build.item || undefined,
+    status: side?.status || undefined, abilityOn: side?.abilityOn, boosts: side?.boosts,
+  };
+  const full = new Pokemon(champions, build.species, options);
+  if (side?.hp !== undefined && (!Number.isInteger(side.hp) || side.hp < 1 || side.hp > full.maxHP())) {
+    throw new Error(`現在HPは1〜${full.maxHP()}で入力してください。`);
+  }
+  const hp = side?.hp ?? (side?.hpCondition && Math.floor(full.maxHP() / (side.hpCondition === 'half' ? 2 : 3)));
+  return hp === undefined ? full : new Pokemon(champions, build.species, { ...options, curHP: Math.max(1, hp) });
+}
+
+export const actualStats = (build: Build) => pokemon(build).rawStats;
+
+const unsupportedMoves = new Set([
+  'Beat Up', 'Bide', 'Counter', 'Comeuppance', 'Dragon Rage', 'Endeavor', 'Final Gambit', 'Fissure',
+  'Fling', 'Guillotine', 'Horn Drill', 'Metal Burst', 'Mirror Coat', 'Natural Gift', 'Nature Power',
+  'Night Shade', 'Psywave', 'Ruination', 'Seismic Toss', 'Sheer Cold', 'Sonic Boom', 'Super Fang',
+  'Body Press', 'Foul Play', 'Shell Side Arm', 'Electro Ball', 'Gyro Ball', 'Payback', 'Spit Up',
+  'Assurance', 'Avalanche', 'Echoed Voice', 'Fishious Rend', 'Last Respects', 'Rage Fist', 'Retaliate',
+  'Revenge', 'Round', 'Trump Card', 'Bolt Beak', 'Pursuit', 'Stomping Tantrum', 'Magnitude',
+]);
+const unsupportedAbilities = new Set(['Analytic', 'Parental Bond', 'Disguise', 'Ice Face', 'Supreme Overlord', 'Rivalry']);
+const unsupportedItems = new Set(['Metronome']);
+const unsupportedReverseMoves = new Set(['Eruption', 'Water Spout', 'Flail', 'Reversal']);
+
+function makeMove(name: string, attacker: Build, critical: boolean) {
+  return new Move(champions, name, { ability: attacker.ability, item: attacker.item, species: attacker.species, isCrit: critical });
+}
+
+export function moveError(name: string, reverse = false) {
+  const info = champions.moves.get(toID(name));
+  if (!info || info.category === 'Status') return '攻撃技を選んでください。';
+  const move = new Move(champions, name);
+  if (move.hits > 1 || info.multihit || unsupportedMoves.has(name) || (reverse && unsupportedReverseMoves.has(name))) {
+    return `${jp(name)}はこの計算の対応範囲外です。`;
+  }
+  return '';
+}
+
+function buildError(build: Build) {
+  if (unsupportedAbilities.has(build.ability)) return `特性「${jp(build.ability)}」はこの計算の対応範囲外です。`;
+  if (unsupportedItems.has(build.item)) return `持ち物「${jp(build.item)}」はこの計算の対応範囲外です。`;
+  return validateBuild(build);
+}
+
+export function damageRolls(attacker: Build, defender: Build, name: string, conditions: Conditions) {
+  const error = moveError(name) || buildError(attacker) || buildError(defender);
+  if (error) throw new Error(error);
+  return runDamage(attacker, defender, name, conditions);
+}
+
+function runDamage(attacker: Build, defender: Build, name: string, c: Conditions) {
+  const field = new Field({
+    gameType: 'Singles', weather: c.weather, terrain: c.terrain,
+    defenderSide: { isReflect: c.reflect, isLightScreen: c.lightScreen, isAuroraVeil: c.auroraVeil },
+  });
+  const theDefender = pokemon(defender, c.defender);
+  const theAttacker = pokemon(attacker, c.attacker);
+  const result = calculate(champions, theAttacker, theDefender, makeMove(name, attacker, c.critical), field);
+  const raw = typeof result.damage === 'number' ? [result.damage] : result.damage;
+  if (raw.some(value => typeof value !== 'number')) throw new Error('この組み合わせでは1回分のダメージを計算できません。');
+  const rolls = raw as number[];
+  const full = theDefender.curHP() === theDefender.maxHP();
+  const survives = result.defender.hasItem('Focus Sash') ||
+    (result.defender.hasAbility('Sturdy') && !result.attacker.hasAbility('Mold Breaker'));
+  const losses = rolls.map(roll => Math.min(roll, theDefender.curHP() - (full && survives ? 1 : 0)));
+  return { rolls, losses, maxHP: theDefender.maxHP() };
+}
+
+export type Observation = { before: number; loss: number; fainted: boolean };
+export type Match = {
+  ability: string;
+  items: string[];
+  nature: '上昇' | '無補正' | '下降';
+  natureNames: string[];
+  points: number[];
+  rolls: number[];
+  matching: number;
+};
+
+export function reverseDamage(
+  opponent: string, ability: string, item: string, defender: Build, move: string, conditions: Conditions,
+  observed: Observation,
+) {
+  const error = moveError(move, true) || buildError(defender);
+  if (error) throw new Error(error);
+  if (!species.includes(opponent)) throw new Error('相手のポケモンを選んでください。');
+  if (!Number.isInteger(observed.before) || !Number.isInteger(observed.loss) || observed.before < 1 ||
+      observed.before > actualStats(defender).hp || observed.loss < 0 ||
+      (observed.fainted ? observed.loss !== observed.before : observed.loss >= observed.before)) {
+    throw new Error('攻撃前HPと減少量を確認してください。ひんしの場合は攻撃後HPを0にしてください。');
+  }
+
+  const possible = ability ? [ability] : abilitiesFor(opponent);
+  if (!possible.length || possible.some(a => !abilitiesFor(opponent).includes(a))) throw new Error('相手の特性を選び直してください。');
+  if (item !== '?' && item && !items.includes(item)) throw new Error('相手の持ち物を選び直してください。');
+  const excluded = possible.filter(a => unsupportedAbilities.has(a));
+  if (excluded.length === possible.length) throw new Error(`対応範囲外の特性です（${excluded.map(jp).join('、')}）。`);
+  const candidates = item === '?' ? ['', ...[...champions.items].filter(x => !x.megaStone).map(x => x.name)] : [item];
+  const skippedItems = candidates.filter(i => unsupportedItems.has(i));
+  if (skippedItems.length === candidates.length) throw new Error(`対応範囲外の持ち物です（${skippedItems.map(jp).join('、')}）。`);
+
+  const matchMap = new Map<string, Match>();
+  const stat: 'atk' | 'spa' = new Move(champions, move).category === 'Physical' ? 'atk' : 'spa';
+  const categories = [
+    { nature: '上昇', names: natures.filter(n => champions.natures.get(toID(n))?.plus === stat && champions.natures.get(toID(n))?.minus !== stat) },
+    { nature: '無補正', names: natures.filter(n => {
+      const effect = champions.natures.get(toID(n));
+      return (effect?.plus === stat) === (effect?.minus === stat);
+    }) },
+    { nature: '下降', names: natures.filter(n => champions.natures.get(toID(n))?.minus === stat && champions.natures.get(toID(n))?.plus !== stat) },
+  ] as const;
+  const c = { ...conditions, defender: { ...conditions.defender, hp: observed.before } };
+
+  for (const a of possible.filter(a => !excluded.includes(a))) {
+    for (const { nature, names } of categories) {
+      const profiles = new Map<string, { item: string; points: number[]; rolls: number[]; matching: number }>();
+      for (const i of candidates.filter(i => !skippedItems.includes(i))) {
+        const attacker = { ...newBuild(opponent), ability: a, item: i, nature: names[0] };
+        for (let points = 0; points <= 32; points++) {
+          attacker.points[stat] = points;
+          const { rolls, losses } = runDamage(attacker, defender, move, c);
+          const matching = losses.filter(loss => loss === observed.loss).length;
+          if (!matching) continue;
+          const key = JSON.stringify([i, rolls, matching]);
+          const profile = profiles.get(key);
+          if (profile) profile.points.push(points);
+          else profiles.set(key, { item: i, points: [points], rolls, matching });
+        }
+      }
+      for (const profile of profiles.values()) {
+        const { item: i, points, rolls, matching } = profile;
+        const key = JSON.stringify([a, nature, points, rolls, matching]);
+        const match = matchMap.get(key);
+        if (match) match.items.push(i);
+        else matchMap.set(key, { ability: a, items: [i], nature, natureNames: names, points, rolls, matching });
+      }
+    }
+  }
+  const matches = [...matchMap.values()].sort((a, b) => b.matching - a.matching || a.points[0] - b.points[0]);
+  return { stat, matches, excluded, skippedItems };
+}
