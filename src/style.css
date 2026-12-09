@@ -155,7 +155,6 @@ fieldset > * + * { margin-top: 7px; }
 .damage-tick { position: absolute; inset-block: 0; left: 50%; border-left: 1px solid #172b24aa; }
 .damage-scale { display: flex; justify-content: space-between; margin-top: 5px; color: #c2d6cd; font-size: 10px; }
 .roll-details { margin-top: 12px; color: var(--green); font-size: 12px; }
-.more { width: 100%; margin-top: 10px; }
 .chart { display: flex; gap: 2px; align-items: end; min-height: 108px; }
 .chart > div { display: flex; flex-direction: column; text-align: center; min-width: 0; flex: 1; font-size: clamp(7px, 1vw, 11px); color: var(--green); }
 .chart i { background: #88af78; border-radius: 3px 3px 0 0; margin-top: 3px; }

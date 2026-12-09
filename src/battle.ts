@@ -1,4 +1,5 @@
 import { calculate, Field, Generations, Move, Pokemon, toID, type StatID, type State } from '@smogon/calc';
+import { getItemBoostType } from '@smogon/calc/dist/items.js';
 import translations from './names.json' with { type: 'json' };
 import speciesAbilities from './species-abilities.json' with { type: 'json' };
 
@@ -31,7 +32,8 @@ const abilityMap: Record<string, string[]> = speciesAbilities;
 export const jp = (name: string) => labels[name] ?? name;
 export const species: string[] = [...champions.species].map(x => x.name);
 export const natures: string[] = [...champions.natures].map(x => x.name);
-export const items: string[] = [...champions.items].map(x => x.name);
+// Include the Choice items requested for matchup comparison as well as the snapshot's item list.
+export const items: string[] = [...new Set([...Array.from(champions.items, x => x.name), 'Choice Band', 'Choice Specs'])].sort();
 export const moves = [...champions.moves].filter(x => x.category !== 'Status').map(x => x.name);
 export const abilitiesFor = (name: string) => abilityMap[name] ?? [];
 export const emptyPoints = (): Points => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
@@ -82,6 +84,19 @@ const unsupportedMoves = new Set([
 const unsupportedAbilities = new Set(['Analytic', 'Parental Bond', 'Disguise', 'Ice Face', 'Supreme Overlord', 'Rivalry']);
 const unsupportedItems = new Set(['Metronome']);
 const unsupportedReverseMoves = new Set(['Eruption', 'Water Spout', 'Flail', 'Reversal']);
+const unboostedHeldItem = 'unboosted-held-item';
+const itemMultipliers = new Map<string, number>([
+  ...items.filter(name => getItemBoostType(name)).map(name => [name, 1.2] as const),
+  ...items.filter(name => name.endsWith(' Gem')).map(name => [name, 1.3] as const),
+  ['Muscle Band', 1.1], ['Wise Glasses', 1.1], ['Expert Belt', 1.2], ['Life Orb', 1.3],
+  ['Choice Band', 1.5], ['Choice Specs', 1.5], ['Light Ball', 2],
+]);
+
+export function candidateItemLabel(name: string, move: string) {
+  if (name === unboostedHeldItem) return '持ち物あり（×1）';
+  if (!name) return `持ち物なし（×${move === 'Acrobatics' ? 2 : 1}）`;
+  return `${jp(name)}（×${itemMultipliers.get(name) ?? 1}）`;
+}
 
 function makeMove(name: string, attacker: Build, critical: boolean) {
   return new Move(champions, name, { ability: attacker.ability, item: attacker.item, species: attacker.species, isCrit: critical });
@@ -128,6 +143,8 @@ function runDamage(attacker: Build, defender: Build, name: string, c: Conditions
   const defenseStat = result.move.overrideDefensiveStat === 'def' || attackStat === 'atk' ? 'def' : 'spd';
   return {
     rolls, losses, maxHP: theDefender.maxHP(),
+    appliedItem: result.rawDesc.attackerItem,
+    activeItem: result.attacker.item,
     movePower: result.rawDesc.moveBP ?? result.move.bp,
     offense: { stat: attackStat, value: theAttacker.rawStats[attackStat] },
     defense: { stat: defenseStat, value: theDefender.rawStats[defenseStat] },
@@ -164,7 +181,7 @@ export function summarizeItems(matches: Match[]) {
       items.set(name, item);
     }
   }
-  return [...items].map(([name, item]) => ({
+  return [...items].sort(([a], [b]) => (itemMultipliers.get(a) ?? 1) - (itemMultipliers.get(b) ?? 1)).map(([name, item]) => ({
     name,
     points: sorted(item.points),
     variants: [...item.variants.values()].map(variant => ({ ...variant, points: sorted(variant.points) })),
@@ -189,9 +206,12 @@ export function reverseDamage(
   if (item !== '?' && item && !items.includes(item)) throw new Error('相手の持ち物を選び直してください。');
   const excluded = possible.filter(a => unsupportedAbilities.has(a));
   if (excluded.length === possible.length) throw new Error(`対応範囲外の特性です（${excluded.map(jp).join('、')}）。`);
-  const candidates = item === '?' ? ['', ...[...champions.items].filter(x => !x.megaStone).map(x => x.name)] : [item];
-  const skippedItems = candidates.filter(i => unsupportedItems.has(i));
-  if (skippedItems.length === candidates.length) throw new Error(`対応範囲外の持ち物です（${skippedItems.map(jp).join('、')}）。`);
+  if (unsupportedItems.has(item)) throw new Error(`対応範囲外の持ち物です（${jp(item)}）。`);
+  const unknownItem = item === '?';
+  // Acrobatics distinguishes an active held item from an empty item slot even without an item bonus.
+  const acrobatics = move === 'Acrobatics';
+  const neutralHeld = acrobatics ? ['Leftovers'] : [];
+  const candidates = unknownItem ? ['', ...neutralHeld, ...itemMultipliers.keys()] : [item];
 
   const matchMap = new Map<string, Match>();
   const stat: 'atk' | 'spa' = new Move(champions, move).category === 'Physical' ? 'atk' : 'spa';
@@ -208,17 +228,21 @@ export function reverseDamage(
   for (const a of possible.filter(a => !excluded.includes(a))) {
     for (const { nature, names } of categories) {
       const profiles = new Map<string, { item: string; points: number[]; rolls: number[]; matching: number }>();
-      for (const i of candidates.filter(i => !skippedItems.includes(i))) {
+      for (const i of candidates) {
         const attacker = { ...newBuild(opponent), ability: a, item: i, nature: names[0] };
         for (let points = 0; points <= 32; points++) {
           attacker.points[stat] = points;
-          const { rolls, losses } = runDamage(attacker, defender, move, c);
+          const { rolls, losses, appliedItem, activeItem } = runDamage(attacker, defender, move, c);
+          const boosting = itemMultipliers.has(i) && appliedItem === i;
+          const neutralAcrobatics = acrobatics && i === 'Leftovers' && activeItem;
+          if (unknownItem && i && !boosting && !neutralAcrobatics) continue;
+          const hypothesis = boosting ? i : acrobatics && activeItem ? unboostedHeldItem : '';
           const matching = losses.filter(loss => loss === observed.loss).length;
           if (!matching) continue;
-          const key = JSON.stringify([i, rolls, matching]);
+          const key = JSON.stringify([hypothesis, rolls, matching]);
           const profile = profiles.get(key);
           if (profile) profile.points.push(points);
-          else profiles.set(key, { item: i, points: [points], rolls, matching });
+          else profiles.set(key, { item: hypothesis, points: [points], rolls, matching });
         }
       }
       for (const profile of profiles.values()) {
@@ -231,5 +255,5 @@ export function reverseDamage(
     }
   }
   const matches = [...matchMap.values()].sort((a, b) => b.matching - a.matching || a.points[0] - b.points[0]);
-  return { stat, matches, excluded, skippedItems };
+  return { stat, matches, excluded };
 }

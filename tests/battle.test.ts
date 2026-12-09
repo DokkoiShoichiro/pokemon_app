@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, damageRolls, defaultConditions, newBuild, reverseDamage, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { actualStats, candidateItemLabel, damageRolls, defaultConditions, newBuild, reverseDamage, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
 const dragonite = { ...newBuild('Dragonite'), ability: 'Multiscale' };
@@ -54,11 +54,58 @@ test('rolls inside a raw range can be impossible and KO rolls are capped by rema
   assert.ok(matches.some(m => m.rolls.every(roll => roll > 30) && m.matching === 16));
 });
 
-test('damage-neutral items are grouped and unrelated stat allocations are omitted', () => {
+test('damage-neutral held items are represented by the unboosted hypothesis', () => {
   const { matches } = reverseDamage('Scizor', 'Technician', '?', dragonite, 'Bullet Punch', defaultConditions(),
     { before: 166, loss: 22, fainted: false });
-  assert.ok(matches.some(m => m.items.includes('') && m.items.includes('Leftovers')));
+  assert.ok(matches.some(m => m.items.includes('')));
+  assert.ok(matches.every(m => !m.items.some(item => ['Leftovers', 'Rocky Helmet', 'Choice Scarf'].includes(item))));
   assert.ok(matches.every(m => m.points.every(point => point >= 0 && point <= 32)));
+});
+
+test('Choice Band and Choice Specs change only damage using their respective offensive stat', () => {
+  const attacker = { ...newBuild(), nature: 'Jolly', points: { ...newBuild().points, atk: 32 } };
+  const defender = newBuild();
+  const c = defaultConditions();
+  const band = damageRolls({ ...attacker, item: 'Choice Band' }, defender, 'Earthquake', c);
+  assert.deepEqual([band.rolls[0], band.rolls.at(-1)], [135, 159]);
+  assert.equal(band.appliedItem, 'Choice Band');
+  assert.equal(damageRolls({ ...attacker, item: 'Choice Specs' }, defender, 'Earthquake', c).appliedItem, undefined);
+  const specs = damageRolls({ ...attacker, item: 'Choice Specs' }, defender, 'Flamethrower', c);
+  assert.equal(specs.appliedItem, 'Choice Specs');
+  assert.ok(specs.rolls[0] > damageRolls(attacker, defender, 'Flamethrower', c).rolls[0]);
+  assert.equal(damageRolls({ ...attacker, item: 'Choice Band' }, defender, 'Flamethrower', c).appliedItem, undefined);
+});
+
+test('ground item and Choice Band are compared on Earthquake; Expert Belt requires net weakness', () => {
+  const c = defaultConditions();
+  const defender = { ...newBuild(), points: { ...newBuild().points, hp: 32 } };
+  const before = actualStats(defender).hp;
+  const rows = summarizeItems(reverseDamage('Garchomp', 'Sand Veil', '?', defender, 'Earthquake', c,
+    { before, loss: 106, fainted: false }).matches);
+  const labels = rows.map(row => candidateItemLabel(row.name, 'Earthquake'));
+  assert.ok(labels.includes('持ち物なし（×1）'));
+  assert.ok(labels.includes('こだわりハチマキ（×1.5）'));
+  assert.ok(labels.includes('やわらかいすな（×1.2）'));
+  assert.ok(!rows.some(row => ['Expert Belt', 'Charcoal', 'Choice Specs'].includes(row.name)));
+
+  const weak = newBuild('Excadrill');
+  const weakHP = actualStats(weak).hp;
+  const loss = damageRolls({ ...newBuild(), item: 'Expert Belt' }, weak, 'Earthquake', c).losses[0];
+  const weakRows = summarizeItems(reverseDamage('Garchomp', 'Sand Veil', '?', weak, 'Earthquake', c,
+    { before: weakHP, loss, fainted: loss === weakHP }).matches);
+  assert.ok(weakRows.some(row => candidateItemLabel(row.name, 'Earthquake') === 'たつじんのおび（×1.2）'));
+});
+
+test('type-specific items follow the actual move type after an ability changes it', () => {
+  const c = defaultConditions();
+  const attacker = { ...newBuild('Sylveon'), ability: 'Pixilate', item: 'Fairy Feather' };
+  const defender = { ...newBuild(), points: { ...newBuild().points, hp: 32 } };
+  const before = actualStats(defender).hp;
+  const loss = damageRolls(attacker, defender, 'Hyper Voice', c).losses[0];
+  const rows = summarizeItems(reverseDamage(attacker.species, attacker.ability, '?', defender, 'Hyper Voice', c,
+    { before, loss, fainted: loss === before }).matches);
+  assert.ok(rows.some(row => row.name === 'Fairy Feather'));
+  assert.ok(!rows.some(row => row.name === 'Silk Scarf' || row.name === 'Normal Gem'));
 });
 
 test('item summaries have one row per item, preserve gaps, and retain the matching variants', () => {

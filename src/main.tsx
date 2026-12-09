@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type SetStateActi
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
-  actualStats, damageRolls, defaultConditions, items, jp, moves, newBuild, reverseDamage, species, statNames,
+  actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, moves, newBuild, reverseDamage, species, statNames,
   summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
@@ -126,9 +126,9 @@ function abbreviate(values: number[]) {
   return ranges.join('、');
 }
 
-function Candidate({ item, stat }: { item: ReturnType<typeof summarizeItems>[number]; stat: string }) {
+function Candidate({ item, stat, move }: { item: ReturnType<typeof summarizeItems>[number]; stat: string; move: string }) {
   return <details className="candidate">
-    <summary><strong>{item.name ? jp(item.name) : '持ち物なし'}</strong>
+    <summary><strong>{candidateItemLabel(item.name, move)}</strong>
       <span>{stat}振り {abbreviate(item.points)} pt</span>
     </summary>
     <div className="candidate-body">
@@ -164,7 +164,6 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   const [result, setResult] = useState<ReturnType<typeof reverseDamage>>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [shown, setShown] = useState(20);
   const candidates = useMemo(() => result ? summarizeItems(result.matches) : [], [result]);
   const worker = useRef<Worker | null>(null);
   useEffect(() => () => worker.current?.terminate(), []);
@@ -185,7 +184,6 @@ function Reverse({ records }: { records: BuildRecord[] }) {
     const start = before ? Number(before) : max;
     const end = mode === 'hp' ? Number(after) : start - Number(loss);
     if (end === 0 && !before) { setError('ひんしの場合は攻撃前HPを入力してください。'); return; }
-    setShown(20);
     setBusy(true);
     const calcWorker = new Worker(new URL('./reverse.worker.ts', import.meta.url), { type: 'module' });
     worker.current = calcWorker;
@@ -226,7 +224,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
           <Search label="使った技" value={move} choices={moves} onChange={name => { clear(); setMove(name); }} />
           <AbilitySelect name={opponent} ability={ability} unknown onChange={a => { clear(); setAbility(a); }} />
           <Select label="相手の持ち物" value={item} onChange={i => { clear(); setItem(i); }}>
-            <option value="?">不明（候補を比較）</option><option value="">持ち物なし</option>
+            <option value="?">不明（火力補正を比較）</option><option value="">持ち物なし</option>
             {items.map(i => <option key={i} value={i}>{jp(i)}</option>)}
           </Select>
         </div>
@@ -252,11 +250,11 @@ function Reverse({ records }: { records: BuildRecord[] }) {
         {error ? <p className="alert" role="alert">{error}</p> : busy ? <p className="empty-result">ダメージ乱数を照合しています…</p>
           : !result ? <EmptyResult /> : <>
             <p className="candidate-count">持ち物候補 <strong>{candidates.length}</strong> 件</p>
-            {(result.excluded.length > 0 || result.skippedItems.length > 0) && <p className="note">対象外の効果: {[...result.excluded, ...result.skippedItems].map(jp).join('、')}</p>}
+            {result.excluded.length > 0 && <p className="note">対象外の特性: {result.excluded.map(jp).join('、')}</p>}
             {!candidates.length ?
               <p className="note">一致する候補がありません。技、HP、特性や天候などの対戦条件を確認してください。</p>
-              : <div className="candidates">{candidates.slice(0, shown).map(item => <Candidate key={item.name} item={item} stat={statNames[result.stat]} />)}</div>}
-            {shown < candidates.length && <button type="button" className="secondary more" onClick={() => setShown(shown + 20)}>さらに表示</button>}
+              : <div className="candidates">{candidates.map(item => <Candidate key={item.name} item={item} stat={statNames[result.stat]} move={move} />)}</div>}
+            {move !== 'Acrobatics' && candidates.some(item => !item.name) && <p className="note">「持ち物なし（×1）」には、この技のダメージを強化しない持ち物も含みます。</p>}
           </>}
       </div>
     </Panel>
