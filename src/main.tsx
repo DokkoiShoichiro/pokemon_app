@@ -25,6 +25,7 @@ function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    document.getElementById('startup-status')?.remove();
     const sub = supabase?.auth.onAuthStateChange((event, next) => {
       setSession(next);
       if (event === 'SIGNED_IN') setError('');
@@ -68,7 +69,8 @@ function App() {
 
 function Workspace({ signedIn }: { signedIn: boolean }) {
   const [tab, setTab] = useState<Tab>('reverse');
-  const [records, setRecords] = useState<BuildRecord[]>(() => signedIn ? [] : guestRecords());
+  const [guest] = useState(() => signedIn ? null : guestRecords());
+  const [records, setRecords] = useState<BuildRecord[]>(() => guest?.records ?? []);
   const [syncError, setSyncError] = useState('');
   const syncRevision = useRef(0);
   function updateRecords(change: SetStateAction<BuildRecord[]>) {
@@ -106,7 +108,7 @@ function Workspace({ signedIn }: { signedIn: boolean }) {
       <div><h1>{heading[0]}</h1><p>{heading[1]}</p></div>
       <span className="format"><i /> シングル / Lv.50</span>
     </div>
-    {syncError && <p className="alert" role="alert">{syncError}</p>}
+    {(syncError || guest?.warning) && <p className="alert" role="alert">{syncError || guest?.warning}</p>}
     {tab === 'reverse' && <Reverse records={records} />}
     {tab === 'forward' && <Forward records={records} />}
     {tab === 'roster' && <Roster records={records} update={updateRecords} signedIn={signedIn} />}

@@ -7,7 +7,30 @@
     <title>対戦ラボ | ポケモンチャンピオンズ</title>
   </head>
   <body>
+    <main id="startup-status" aria-live="polite" style="max-width: 34rem; margin: 12vh auto; padding: 1rem; font: 1rem system-ui, sans-serif;">
+      <p id="startup-message">対戦ラボを読み込んでいます…</p>
+      <a id="startup-retry" href="?reload=1" hidden>最新版を読み直す</a>
+      <noscript><p>対戦ラボを使うには、ブラウザで JavaScript を有効にしてください。</p></noscript>
+    </main>
     <div id="root"></div>
+    <script>
+      (function () {
+        function showRetry() {
+          var message = document.getElementById('startup-message');
+          var retry = document.getElementById('startup-retry');
+          if (!message || !retry) return;
+          message.textContent = '対戦ラボをまだ読み込めていません。';
+          var url = new URL(window.location.href);
+          url.searchParams.set('reload', Date.now());
+          retry.href = url.href;
+          retry.hidden = false;
+        }
+        window.addEventListener('error', function (event) {
+          if (event.target === window || event.target.tagName === 'SCRIPT') showRetry();
+        }, true);
+        window.setTimeout(showRetry, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

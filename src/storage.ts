@@ -1,14 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
-import { newBuild, type Build, type BuildRecord } from './battle.ts';
+import { newBuild, validateBuild, type Build, type BuildRecord } from './battle.ts';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const supabase = url && key ? createClient(url, key) : null;
 const guestKey = 'champions.lab.builds.v1';
 
-export function guestRecords(): BuildRecord[] {
-  const stored = localStorage.getItem(guestKey);
-  if (stored) return JSON.parse(stored) as BuildRecord[];
+function sampleRecords(): BuildRecord[] {
   return [{
     ...newBuild(), id: 'sample-garchomp', version: 1, label: '物理アタッカー',
     ability: 'Rough Skin', nature: 'Jolly', points: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
@@ -18,8 +16,51 @@ export function guestRecords(): BuildRecord[] {
   }];
 }
 
+function isBuildRecord(value: unknown): value is BuildRecord {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Partial<BuildRecord>;
+  return typeof record.id === 'string' && Number.isInteger(record.version) && typeof record.label === 'string' &&
+    typeof record.item === 'string' && !!record.points && !validateBuild(record as BuildRecord);
+}
+
+function readGuestRecords(): { records: BuildRecord[] | null; incomplete: boolean } {
+  const stored = localStorage.getItem(guestKey);
+  if (stored === null) return { records: null, incomplete: false };
+  try {
+    const value: unknown = JSON.parse(stored);
+    if (Array.isArray(value)) {
+      const records = value.filter(isBuildRecord);
+      return { records, incomplete: records.length !== value.length };
+    }
+  } catch {
+    // Keep the original browser data so it can still be recovered.
+  }
+  return { records: [], incomplete: true };
+}
+
+export function guestRecords(): { records: BuildRecord[]; warning?: string } {
+  try {
+    const { records, incomplete } = readGuestRecords();
+    if (!incomplete) return { records: records ?? sampleRecords() };
+    return {
+      records: records?.length ? records : sampleRecords(),
+      warning: '保存データの一部を読み込めませんでした。読み込めた個体で計算できます。',
+    };
+  } catch {
+    return { records: sampleRecords(), warning: 'ブラウザの保存領域を利用できません。サンプル個体で計算できます。' };
+  }
+}
+
 export function saveGuest(records: BuildRecord[]) {
-  localStorage.setItem(guestKey, JSON.stringify(records));
+  try {
+    if (!readGuestRecords().incomplete) {
+      localStorage.setItem(guestKey, JSON.stringify(records));
+      return;
+    }
+  } catch {
+    throw new Error('ブラウザの保存領域にアクセスできませんでした。');
+  }
+  throw new Error('読み込めなかった個体データがあるため、保存できませんでした。');
 }
 
 type Row = { id: string; version: number; build: Build };
