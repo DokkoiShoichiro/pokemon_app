@@ -211,7 +211,9 @@ export function reverseDamage(
   // Acrobatics distinguishes an active held item from an empty item slot even without an item bonus.
   const acrobatics = move === 'Acrobatics';
   const neutralHeld = acrobatics ? ['Leftovers'] : [];
-  const candidates = unknownItem ? ['', ...neutralHeld, ...itemMultipliers.keys()] : [item];
+  const candidates = unknownItem
+    ? ['', ...neutralHeld, ...[...itemMultipliers.keys()].filter(name => name !== 'Muscle Band')]
+    : [item];
 
   const matchMap = new Map<string, Match>();
   const stat: 'atk' | 'spa' = new Move(champions, move).category === 'Physical' ? 'atk' : 'spa';

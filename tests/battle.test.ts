@@ -86,7 +86,10 @@ test('ground item and Choice Band are compared on Earthquake; Expert Belt requir
   assert.ok(labels.includes('持ち物なし（×1）'));
   assert.ok(labels.includes('こだわりハチマキ（×1.5）'));
   assert.ok(labels.includes('やわらかいすな（×1.2）'));
-  assert.ok(!rows.some(row => ['Expert Belt', 'Charcoal', 'Choice Specs'].includes(row.name)));
+  assert.ok(!rows.some(row => ['Expert Belt', 'Charcoal', 'Choice Specs', 'Muscle Band'].includes(row.name)));
+  const knownItem = reverseDamage('Garchomp', 'Sand Veil', 'Muscle Band', defender, 'Earthquake', c,
+    { before, loss: 106, fainted: false });
+  assert.deepEqual(summarizeItems(knownItem.matches).map(row => row.name), ['Muscle Band']);
 
   const weak = newBuild('Excadrill');
   const weakHP = actualStats(weak).hp;
