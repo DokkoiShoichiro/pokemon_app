@@ -41,7 +41,7 @@ test('reverse calculation includes the true build and only exact rolls', () => {
   const { stat, matches } = reverseDamage(attacker.species, '', '?', dragonite, 'Bullet Punch', c, { before, loss, fainted: false });
   assert.equal(stat, 'atk');
   assert.ok(matches.some(m => m.ability === 'Technician' && m.items.includes('Life Orb') &&
-    m.natureNames.includes('Adamant') && m.points.includes(32)));
+    m.nature === '上昇' && m.points.includes(32)));
   assert.ok(matches.every(m => m.rolls.includes(loss)));
 });
 
@@ -111,19 +111,24 @@ test('type-specific items follow the actual move type after an ability changes i
   assert.ok(!rows.some(row => row.name === 'Silk Scarf' || row.name === 'Normal Gem'));
 });
 
-test('item summaries have one row per item, preserve gaps, and retain the matching variants', () => {
+test('item summaries group only spreads with the same ability, nature modifier, and odds', () => {
   const match: Match = {
-    ability: 'Technician', items: ['', 'Leftovers'], nature: '上昇', natureNames: ['Adamant'],
-    points: [0, 1], rolls: [22], matching: 1,
+    ability: 'Technician', items: ['', 'Life Orb'], nature: '上昇',
+    points: [0, 1], rolls: Array(16).fill(22), matching: 1,
   };
   const grouped = summarizeItems([
     match,
-    { ...match, items: ['Leftovers'], points: [1, 4] },
-    { ...match, items: ['Leftovers'], ability: 'Swarm', points: [7] },
+    { ...match, items: ['Life Orb'], points: [1, 4] },
+    { ...match, items: ['Life Orb'], points: [5], matching: 2 },
+    { ...match, items: ['Life Orb'], points: [6], nature: '下降' },
+    { ...match, items: ['Life Orb'], points: [7], ability: 'Swarm' },
   ]);
-  assert.deepEqual(grouped.map(({ name, points }) => [name, points]), [['', [0, 1]], ['Leftovers', [0, 1, 4, 7]]]);
-  assert.deepEqual(grouped[1].variants.map(({ ability, points }) => [ability, points]), [
-    ['Technician', [0, 1, 4]], ['Swarm', [7]],
+  assert.deepEqual(grouped.map(({ name, points }) => [name, points]), [['', [0, 1]], ['Life Orb', [0, 1, 4, 5, 6, 7]]]);
+  assert.deepEqual(grouped[1].variants.map(({ ability, nature, points, matching, total }) => [ability, nature, points, matching, total]), [
+    ['Technician', '上昇', [0, 1, 4], 1, 16],
+    ['Technician', '上昇', [5], 2, 16],
+    ['Technician', '下降', [6], 1, 16],
+    ['Swarm', '上昇', [7], 1, 16],
   ]);
 });
 

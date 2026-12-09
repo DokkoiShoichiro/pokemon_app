@@ -126,15 +126,24 @@ function abbreviate(values: number[]) {
   return ranges.join('、');
 }
 
+const natureSigns = { 上昇: '+', 無補正: '0', 下降: '-' } as const;
+const rollPercent = new Intl.NumberFormat('ja-JP', { style: 'percent', maximumFractionDigits: 2 });
+
 function Candidate({ item, stat, move }: { item: ReturnType<typeof summarizeItems>[number]; stat: string; move: string }) {
   return <details className="candidate">
     <summary><strong>{candidateItemLabel(item.name, move)}</strong>
       <span>{stat}振り {abbreviate(item.points)} pt</span>
     </summary>
     <div className="candidate-body">
-      {item.variants.map((variant, i) => <div className="candidate-variant" key={i}>
-        <strong>{jp(variant.ability)} · {stat}振り {abbreviate(variant.points)} pt</strong>
-        <p>性格 {variant.natureNames.map(jp).join('、')}</p>
+      {item.variants.map(variant => <div className="candidate-variant"
+        key={`${variant.ability}:${variant.nature}:${variant.matching}/${variant.total}`}>
+        <div className="candidate-condition"><strong>{jp(variant.ability)}</strong>
+          <span className="nature-sign" data-nature={variant.nature}>性格補正{natureSigns[variant.nature]}</span>
+        </div>
+        <div className="candidate-outcome"><span>{stat}振り {abbreviate(variant.points)} pt</span>
+          <span className="candidate-odds">一致率 <strong>{rollPercent.format(variant.matching / variant.total)}</strong>
+            <small> ({variant.matching}/{variant.total})</small></span>
+        </div>
       </div>)}
     </div>
   </details>;

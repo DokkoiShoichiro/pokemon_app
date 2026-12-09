@@ -132,7 +132,12 @@ fieldset > * + * { margin-top: 7px; }
 .candidate-body { border-top: 1px solid var(--line); padding: 8px 10px; color: var(--muted); font-size: 12px; }
 .candidate-variant + .candidate-variant { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .candidate-variant strong { color: var(--green); }
-.candidate-variant p { margin: 3px 0 0; line-height: 1.6; }
+.candidate-condition, .candidate-outcome { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.candidate-outcome { justify-content: space-between; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.candidate-odds { white-space: nowrap; }
+.nature-sign { padding: 1px 5px; border-radius: 4px; color: #46554b; background: #edf1e9; font-size: 11px; font-weight: 700; }
+.nature-sign[data-nature="上昇"] { color: #9e3129; background: #fce9e5; }
+.nature-sign[data-nature="下降"] { color: #245395; background: #e8f0ff; }
 .damage-graphic { background: #192b27; color: #f7fff3; padding: 12px; border-radius: 12px; font-variant-numeric: tabular-nums; }
 .damage-matchup { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .combatant { background: #273d36; border-radius: 8px; padding: 10px 12px; }

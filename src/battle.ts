@@ -156,22 +156,22 @@ export type Match = {
   ability: string;
   items: string[];
   nature: '上昇' | '無補正' | '下降';
-  natureNames: string[];
   points: number[];
   rolls: number[];
   matching: number;
 };
 
 export function summarizeItems(matches: Match[]) {
-  type Variant = Pick<Match, 'ability' | 'natureNames'> & { points: Set<number> };
+  type Variant = Pick<Match, 'ability' | 'nature' | 'matching'> & { total: number; points: Set<number> };
   const items = new Map<string, { points: Set<number>; variants: Map<string, Variant> }>();
   const sorted = (points: Set<number>) => [...points].sort((a, b) => a - b);
   for (const match of matches) {
     for (const name of match.items) {
       const item = items.get(name) ?? { points: new Set<number>(), variants: new Map<string, Variant>() };
-      const key = JSON.stringify([match.ability, match.nature]);
+      const total = match.rolls.length;
+      const key = JSON.stringify([match.ability, match.nature, match.matching, total]);
       const variant = item.variants.get(key) ?? {
-        ability: match.ability, natureNames: match.natureNames, points: new Set<number>(),
+        ability: match.ability, nature: match.nature, matching: match.matching, total, points: new Set<number>(),
       };
       for (const point of match.points) {
         item.points.add(point);
@@ -252,7 +252,7 @@ export function reverseDamage(
         const key = JSON.stringify([a, nature, points, rolls, matching]);
         const match = matchMap.get(key);
         if (match) match.items.push(i);
-        else matchMap.set(key, { ability: a, items: [i], nature, natureNames: names, points, rolls, matching });
+        else matchMap.set(key, { ability: a, items: [i], nature, points, rolls, matching });
       }
     }
   }
