@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
   actualStats, damageRolls, defaultConditions, items, jp, moves, newBuild, reverseDamage, species, statNames,
-  validateBuild, type Build, type BuildRecord, type Match,
+  summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
   AbilitySelect, BattleConditions, BuildFields, BuildSelect, NumberField, Panel, Search, Select, StatStrip, recordName,
@@ -121,24 +121,21 @@ function abbreviate(values: number[]) {
     let last = first;
     i++;
     while (values[i] === last + 1) last = values[i++];
-    ranges.push(first === last ? String(first) : `${first}–${last}`);
+    ranges.push(first === last ? String(first) : `${first}〜${last}`);
   }
   return ranges.join('、');
 }
 
-function Candidate({ m, stat }: { m: Match; stat: string }) {
-  const labels = m.items.map(x => x ? jp(x) : '持ち物なし');
-  const range = m.rolls[0] === m.rolls.at(-1) ? m.rolls[0] : `${m.rolls[0]}–${m.rolls.at(-1)}`;
+function Candidate({ item, stat }: { item: ReturnType<typeof summarizeItems>[number]; stat: string }) {
   return <details className="candidate">
-    <summary>
-      <div><strong>{labels.length > 1 ? `${labels[0]} ほか${labels.length - 1}種` : labels[0]}</strong>
-        <span>{jp(m.ability)} · {m.nature}{m.nature === '無補正' ? '' : '補正'} · {stat} {abbreviate(m.points)} pt</span></div>
-      <div className="candidate-damage"><strong>{range}</strong><span>ダメージ</span></div>
+    <summary><strong>{item.name ? jp(item.name) : '持ち物なし'}</strong>
+      <span>{stat}振り {abbreviate(item.points)} pt</span>
     </summary>
     <div className="candidate-body">
-      <p><strong>性格</strong> {m.natureNames.map(jp).join('、')}</p>
-      <p><strong>持ち物</strong> {labels.join('、')}</p>
-      <p><strong>一致する乱数</strong> {m.matching} / {m.rolls.length}</p>
+      {item.variants.map((variant, i) => <div className="candidate-variant" key={i}>
+        <strong>{jp(variant.ability)} · {stat}振り {abbreviate(variant.points)} pt</strong>
+        <p>性格 {variant.natureNames.map(jp).join('、')}</p>
+      </div>)}
     </div>
   </details>;
 }
@@ -168,6 +165,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(20);
+  const candidates = useMemo(() => result ? summarizeItems(result.matches) : [], [result]);
   const worker = useRef<Worker | null>(null);
   useEffect(() => () => worker.current?.terminate(), []);
 
@@ -253,12 +251,12 @@ function Reverse({ records }: { records: BuildRecord[] }) {
       <div aria-live="polite">
         {error ? <p className="alert" role="alert">{error}</p> : busy ? <p className="empty-result">ダメージ乱数を照合しています…</p>
           : !result ? <EmptyResult /> : <>
-            <div className="result-top"><strong>{result.matches.length}<small> 組</small></strong><span>一致した候補グループ</span></div>
+            <p className="candidate-count">持ち物候補 <strong>{candidates.length}</strong> 件</p>
             {(result.excluded.length > 0 || result.skippedItems.length > 0) && <p className="note">対象外の効果: {[...result.excluded, ...result.skippedItems].map(jp).join('、')}</p>}
-            {!result.matches.length ?
+            {!candidates.length ?
               <p className="note">一致する候補がありません。技、HP、特性や天候などの対戦条件を確認してください。</p>
-              : <div className="candidates">{result.matches.slice(0, shown).map((m, i) => <Candidate key={i} m={m} stat={statNames[result.stat]} />)}</div>}
-            {shown < result.matches.length && <button type="button" className="secondary more" onClick={() => setShown(shown + 20)}>さらに表示</button>}
+              : <div className="candidates">{candidates.slice(0, shown).map(item => <Candidate key={item.name} item={item} stat={statNames[result.stat]} />)}</div>}
+            {shown < candidates.length && <button type="button" className="secondary more" onClick={() => setShown(shown + 20)}>さらに表示</button>}
           </>}
       </div>
     </Panel>
@@ -306,16 +304,57 @@ function Forward({ records }: { records: BuildRecord[] }) {
     </form>
     <Panel title="ダメージ範囲" step="↗">
       <div aria-live="polite">
-        {error ? <p className="alert" role="alert">{error}</p> : !result ? <EmptyResult forward /> : <>
-          <div className="result-top"><strong>{Math.min(...result.rolls)}–{Math.max(...result.rolls)}<small> HP</small></strong>
-            <span>最大HPの {(Math.min(...result.rolls) / result.maxHP * 100).toFixed(1)}%–{(Math.max(...result.rolls) / result.maxHP * 100).toFixed(1)}%</span></div>
-          <div className="chart" aria-label="ダメージ乱数の内訳">{result.rolls.map((roll, i) => <div key={i}>
-            <span>{roll}</span><i style={{ height: `${Math.max(3, roll / Math.max(1, ...result.rolls) * 75)}px` }} />
-          </div>)}</div>
-        </>}
+        {error ? <p className="alert" role="alert">{error}</p> : result && attacker && defender
+          ? <DamageGraphic result={result} attacker={attacker.species} defender={defender.species} move={move} />
+          : <EmptyResult forward />}
       </div>
     </Panel>
   </div>;
+}
+
+function DamageGraphic({ result, attacker, defender, move }: {
+  result: ReturnType<typeof damageRolls>; attacker: string; defender: string; move: string;
+}) {
+  const min = Math.min(...result.rolls);
+  const max = Math.max(...result.rolls);
+  const minPercent = min / result.maxHP * 100;
+  const maxPercent = max / result.maxHP * 100;
+  const amount = min === max ? String(min) : `${min}〜${max}`;
+  const percent = min === max ? minPercent.toFixed(1) : `${minPercent.toFixed(1)}〜${maxPercent.toFixed(1)}`;
+  const start = Math.min(minPercent, 100);
+  const end = Math.min(maxPercent, 100);
+  return <>
+    <div className="damage-graphic">
+      <div className="damage-matchup">
+        <div className="combatant">
+          <small>攻撃側</small><strong>{jp(attacker)}</strong>
+          <dl><div><dt>威力</dt><dd>{result.movePower}</dd></div>
+            <div><dt>{statNames[result.offense.stat]}</dt><dd>{result.offense.value}</dd></div></dl>
+        </div>
+        <div className="combatant">
+          <small>防御側</small><strong>{jp(defender)}</strong>
+          <dl><div><dt>HP</dt><dd>{result.maxHP}</dd></div>
+            <div><dt>{statNames[result.defense.stat]}</dt><dd>{result.defense.value}</dd></div></dl>
+        </div>
+      </div>
+      <div className="damage-measure">
+        <span className="damage-move">{jp(move)}</span>
+        <div className="damage-values"><strong>{amount} <small>HP</small></strong><span>{percent}%</span></div>
+        <div className="damage-meter" role="img" aria-label={`最大HPに対するダメージ ${percent}%`}>
+          <div className="damage-min" style={{ width: `${start}%` }} />
+          <div className="damage-band" style={{ left: `${start}%`, width: `${end - start}%` }} />
+          <span className="damage-tick" aria-hidden="true" />
+        </div>
+        <div className="damage-scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
+      </div>
+    </div>
+    <details className="roll-details">
+      <summary>ダメージ乱数の内訳</summary>
+      <div className="chart">{result.rolls.map((roll, i) => <div key={i}>
+        <span>{roll}</span><i style={{ height: `${Math.max(3, roll / Math.max(1, max) * 75)}px` }} />
+      </div>)}</div>
+    </details>
+  </>;
 }
 
 function Roster({ records, update, signedIn }: {

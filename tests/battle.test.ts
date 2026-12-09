@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, damageRolls, defaultConditions, newBuild, reverseDamage, validateBuild } from '../src/battle.ts';
+import { actualStats, damageRolls, defaultConditions, newBuild, reverseDamage, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
 const dragonite = { ...newBuild('Dragonite'), ability: 'Multiscale' };
@@ -59,6 +59,22 @@ test('damage-neutral items are grouped and unrelated stat allocations are omitte
     { before: 166, loss: 22, fainted: false });
   assert.ok(matches.some(m => m.items.includes('') && m.items.includes('Leftovers')));
   assert.ok(matches.every(m => m.points.every(point => point >= 0 && point <= 32)));
+});
+
+test('item summaries have one row per item, preserve gaps, and retain the matching variants', () => {
+  const match: Match = {
+    ability: 'Technician', items: ['', 'Leftovers'], nature: '上昇', natureNames: ['Adamant'],
+    points: [0, 1], rolls: [22], matching: 1,
+  };
+  const grouped = summarizeItems([
+    match,
+    { ...match, items: ['Leftovers'], points: [1, 4] },
+    { ...match, items: ['Leftovers'], ability: 'Swarm', points: [7] },
+  ]);
+  assert.deepEqual(grouped.map(({ name, points }) => [name, points]), [['', [0, 1]], ['Leftovers', [0, 1, 4, 7]]]);
+  assert.deepEqual(grouped[1].variants.map(({ ability, points }) => [ability, points]), [
+    ['Technician', [0, 1, 4]], ['Swarm', [7]],
+  ]);
 });
 
 test('invalid allocations and unsupported mechanics have a specific error', () => {

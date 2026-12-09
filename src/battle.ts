@@ -124,7 +124,14 @@ function runDamage(attacker: Build, defender: Build, name: string, c: Conditions
   const survives = result.defender.hasItem('Focus Sash') ||
     (result.defender.hasAbility('Sturdy') && !result.attacker.hasAbility('Mold Breaker'));
   const losses = rolls.map(roll => Math.min(roll, theDefender.curHP() - (full && survives ? 1 : 0)));
-  return { rolls, losses, maxHP: theDefender.maxHP() };
+  const attackStat = result.move.category === 'Physical' ? 'atk' : 'spa';
+  const defenseStat = result.move.overrideDefensiveStat === 'def' || attackStat === 'atk' ? 'def' : 'spd';
+  return {
+    rolls, losses, maxHP: theDefender.maxHP(),
+    movePower: result.rawDesc.moveBP ?? result.move.bp,
+    offense: { stat: attackStat, value: theAttacker.rawStats[attackStat] },
+    defense: { stat: defenseStat, value: theDefender.rawStats[defenseStat] },
+  } as const;
 }
 
 export type Observation = { before: number; loss: number; fainted: boolean };
@@ -137,6 +144,32 @@ export type Match = {
   rolls: number[];
   matching: number;
 };
+
+export function summarizeItems(matches: Match[]) {
+  type Variant = Pick<Match, 'ability' | 'natureNames'> & { points: Set<number> };
+  const items = new Map<string, { points: Set<number>; variants: Map<string, Variant> }>();
+  const sorted = (points: Set<number>) => [...points].sort((a, b) => a - b);
+  for (const match of matches) {
+    for (const name of match.items) {
+      const item = items.get(name) ?? { points: new Set<number>(), variants: new Map<string, Variant>() };
+      const key = JSON.stringify([match.ability, match.nature]);
+      const variant = item.variants.get(key) ?? {
+        ability: match.ability, natureNames: match.natureNames, points: new Set<number>(),
+      };
+      for (const point of match.points) {
+        item.points.add(point);
+        variant.points.add(point);
+      }
+      item.variants.set(key, variant);
+      items.set(name, item);
+    }
+  }
+  return [...items].map(([name, item]) => ({
+    name,
+    points: sorted(item.points),
+    variants: [...item.variants.values()].map(variant => ({ ...variant, points: sorted(variant.points) })),
+  }));
+}
 
 export function reverseDamage(
   opponent: string, ability: string, item: string, defender: Build, move: string, conditions: Conditions,
