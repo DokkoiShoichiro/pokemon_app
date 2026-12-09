@@ -53,15 +53,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Switch the existing Pages site to GitHub Actions
+      - name: Check that GitHub Actions is the Pages source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pages_api="repos/$GITHUB_REPOSITORY/pages"
-          if [ "$(gh api "$pages_api" --jq '.build_type')" = legacy ]; then
-            gh api --method PUT "$pages_api" --raw-field build_type=workflow --silent
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type')" != workflow ]; then
+            echo '::error::Under Settings → Pages, select GitHub Actions as the deployment source.'
+            exit 1
           fi
-          gh api "$pages_api" --jq '.build_type' | grep -Fx workflow
       - uses: actions/deploy-pages@v4
         id: deployment
       - name: Verify the live GitHub Pages HTML
