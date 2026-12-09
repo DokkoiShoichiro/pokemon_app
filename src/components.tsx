@@ -1,6 +1,6 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
-  abilitiesFor, actualStats, items, jp, natures, species, statNames, stats, type Build, type BuildRecord,
+  abilitiesFor, actualStats, jp, natures, rosterItemChoices, species, statNames, stats, type Build, type BuildRecord,
   type Conditions, type SideState,
 } from './battle.ts';
 
@@ -37,17 +37,18 @@ export function MoveSelect({ label, value, choices, onChange, empty = '覚える
   </Select>;
 }
 
-const speciesOptions = species.map(id => ({ id, name: jp(id), searchText: `${jp(id)} ${id}`.normalize('NFKC').toLowerCase() }))
+const normalizeSearch = (text: string) => text.normalize('NFKC').toLowerCase();
+const speciesOptions = species.map(id => ({ id, name: jp(id), searchText: normalizeSearch(`${jp(id)} ${id}`) }))
   .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
 
 export function SpeciesSelect({ label, value, onChange }: {
   label: string; value: string; onChange: (name: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const searchText = query.trim().normalize('NFKC').toLowerCase();
+  const searchText = normalizeSearch(query.trim());
   const filtered = speciesOptions.filter(option => option.searchText.includes(searchText));
 
-  return <div className="species-select">
+  return <div className="filter-select">
     <label className="field"><span>ポケモン名で絞り込む</span>
       <input type="search" value={query} placeholder="例 フライゴン" autoComplete="off"
         onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
@@ -61,41 +62,26 @@ export function SpeciesSelect({ label, value, onChange }: {
   </div>;
 }
 
-export function Search({ label, value, choices, onChange, empty, placeholder }: {
-  label: string; value: string; choices: string[]; onChange: (v: string) => void; empty?: string; placeholder?: string;
+function RosterItemSelect({ speciesName, value, onChange }: {
+  speciesName: string; value: string; onChange: (item: string) => void;
 }) {
-  const id = useId();
-  const [query, setQuery] = useState<string | null>(null);
-  const searchText = query?.normalize('NFKC').toLowerCase();
-  const matches = choices.filter(c => !searchText || `${jp(c)} ${c}`.normalize('NFKC').toLowerCase().includes(searchText));
-  return <div className="field search" onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setQuery(null);
-  }}>
-    <label htmlFor={id}>{label}</label>
-    <input id={id} autoComplete="off" disabled={!choices.length} placeholder={placeholder ?? empty ?? '名前で検索'}
-      value={query ?? (value && value !== '?' ? jp(value) : '')}
-      aria-expanded={query !== null}
-      onFocus={() => setQuery('')} onClick={() => setQuery(current => current ?? '')}
-      onChange={e => setQuery(e.target.value)}
-      onKeyDown={event => {
-        if (event.key === 'Escape') setQuery(null);
-        if (event.key === 'Enter' && query !== null && matches[0]) {
-          event.preventDefault();
-          onChange(matches[0]);
-          setQuery(null);
-        }
-      }} />
-    {query !== null && <div className="search-menu" onPointerDown={event => {
-      // Safari can blur the input before a tapped option receives its click.
-      if ((event.target as Element).closest('button')) event.preventDefault();
-    }}>
-      {empty && !query && <button type="button" onClick={() => { onChange(''); setQuery(null); }}>{empty}</button>}
-      {matches.slice(0, 80).map(choice => <button key={choice} type="button" onClick={() => {
-        onChange(choice);
-        setQuery(null);
-      }}>{jp(choice)}{jp(choice) !== choice && <small>{choice}</small>}</button>)}
-      {!matches.length && <p>該当なし</p>}
-    </div>}
+  const [query, setQuery] = useState('');
+  const searchText = normalizeSearch(query.trim());
+  const { available, featured } = rosterItemChoices(speciesName);
+  const choices = searchText ? available.filter(item => normalizeSearch(`${jp(item)} ${item}`).includes(searchText)) : featured;
+
+  return <div className="filter-select">
+    <Select label="持ち物" value={value} onChange={item => { onChange(item); setQuery(''); }}>
+      <option value="">持ち物なし</option>
+      {value && !choices.includes(value) && <option value={value}>{jp(value)}</option>}
+      {choices.map(item => <option key={item} value={item}>{jp(item)}</option>)}
+    </Select>
+    <label className="field"><span>持ち物を名前で探す</span>
+      <input type="search" value={query} placeholder="例 オボンのみ" autoComplete="off"
+        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+        onChange={event => setQuery(event.target.value)} />
+    </label>
+    {searchText && !choices.length && <p className="note" role="status">一致する持ち物がありません。</p>}
   </div>;
 }
 
@@ -138,14 +124,18 @@ export function BuildFields({ build, onChange }: { build: Build; onChange: (valu
   return <>
     <div className="form-grid">
       <SpeciesSelect label="ポケモン・フォルム" value={build.species}
-        onChange={name => update({ species: name, ability: abilitiesFor(name)[0] ?? '' })} />
+        onChange={name => update({
+          species: name,
+          ability: abilitiesFor(name)[0] ?? '',
+          item: rosterItemChoices(name).available.includes(build.item) ? build.item : '',
+        })} />
       <label className="field"><span>育成メモ</span><input value={build.label} maxLength={60}
         placeholder="例 物理アタッカー" onChange={e => update({ label: e.target.value })} /></label>
       <Select label="性格" value={build.nature} onChange={nature => update({ nature })}>
         {natures.map(n => <option key={n} value={n}>{jp(n)}</option>)}
       </Select>
       <AbilitySelect name={build.species} ability={build.ability} onChange={ability => update({ ability })} />
-      <Search label="持ち物" value={build.item} choices={items} empty="持ち物なし" onChange={item => update({ item })} />
+      <RosterItemSelect key={build.species} speciesName={build.species} value={build.item} onChange={item => update({ item })} />
     </div>
     <div className="section-label"><h3>能力ポイント</h3><span className={total(build) > 66 ? 'error-text' : ''}>{total(build)} / 66</span></div>
     <div className="point-grid">{stats.map(stat => <NumberField key={stat} label={statNames[stat]} value={build.points[stat]}

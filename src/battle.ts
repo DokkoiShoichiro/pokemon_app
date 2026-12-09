@@ -34,6 +34,26 @@ export const species: string[] = [...champions.species].map(x => x.name);
 export const natures: string[] = [...champions.natures].map(x => x.name);
 // Include the Choice items requested for matchup comparison as well as the snapshot's item list.
 export const items: string[] = [...new Set([...Array.from(champions.items, x => x.name), 'Choice Band', 'Choice Specs'])].sort();
+const commonItems = [
+  'Focus Sash', 'Choice Scarf', 'Choice Band', 'Choice Specs', 'Life Orb', 'Expert Belt', 'Assault Vest',
+  'Sitrus Berry', 'Lum Berry', 'Leftovers', 'Rocky Helmet', 'Air Balloon', 'Light Clay', 'Mental Herb',
+  'Eject Button', 'Red Card', 'White Herb',
+];
+
+export function rosterItemChoices(name: string) {
+  const types = champions.species.get(toID(name))?.types;
+  const available = items.filter(item => {
+    const mega = champions.items.get(toID(item))?.megaStone;
+    return !mega || Object.keys(mega).includes(name) || Object.values(mega).some(form => form === name);
+  });
+  const relevant = available.filter(item => {
+    const type = getItemBoostType(item);
+    return Boolean(champions.items.get(toID(item))?.megaStone) || (type && types?.includes(type)) ||
+      (item === 'Light Ball' && name.includes('Pikachu'));
+  });
+  return { available, featured: [...commonItems.filter(item => available.includes(item)), ...relevant] };
+}
+
 export const abilitiesFor = (name: string) => abilityMap[name] ?? [];
 export const emptyPoints = (): Points => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
 export const newBuild = (species = 'Garchomp'): Build => ({
@@ -148,6 +168,23 @@ function runDamage(attacker: Build, defender: Build, name: string, c: Conditions
     offense: { stat: attackStat, value: theAttacker.rawStats[attackStat] },
     defense: { stat: defenseStat, value: theDefender.rawStats[defenseStat] },
   } as const;
+}
+
+export function reverseItemChoices(opponent: string, ability: string, defender: Build | undefined, move: string, c: Conditions) {
+  if (!defender || moveError(move, true) || buildError(defender)) return [];
+  const possible = (ability ? [ability] : abilitiesFor(opponent)).filter(name => !unsupportedAbilities.has(name));
+  const candidates = [...itemMultipliers.keys()];
+  const acrobatics = move === 'Acrobatics';
+  if (acrobatics) candidates.push('Leftovers');
+  const base = newBuild(opponent);
+  return candidates.filter(item => possible.some(name => {
+    try {
+      const { appliedItem, activeItem } = runDamage({ ...base, ability: name, item }, defender, move, c);
+      return appliedItem === item || (acrobatics && item === 'Leftovers' && activeItem === item);
+    } catch {
+      return false;
+    }
+  }));
 }
 
 export type Observation = { before: number; loss: number; fainted: boolean };

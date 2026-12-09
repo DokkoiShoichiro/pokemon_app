@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type SetStateActi
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
-  actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, statNames,
+  actualStats, candidateItemLabel, damageRolls, defaultConditions, jp, newBuild, reverseDamage, reverseItemChoices, statNames,
   summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
@@ -175,6 +175,11 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   const [after, setAfter] = useState('');
   const [loss, setLoss] = useState('');
   const [conditions, setConditions] = useState(defaultConditions);
+  const hp = Number(before);
+  const itemChoices = useMemo(() => reverseItemChoices(opponent, ability, defender, move, {
+    ...conditions,
+    defender: { ...conditions.defender, hp: Number.isInteger(hp) && hp >= 1 && hp <= (max ?? 0) ? hp : undefined },
+  }), [opponent, ability, defender, move, conditions, hp, max]);
   const [result, setResult] = useState<ReturnType<typeof reverseDamage>>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -240,14 +245,17 @@ function Reverse({ records }: { records: BuildRecord[] }) {
         <div className="form-grid">
           <SpeciesSelect label="相手のポケモン・フォルム" value={opponent}
             onChange={name => {
-              clear(); setOpponent(name); setAbility('');
+              clear(); setOpponent(name); setAbility(''); setItem('?');
               if (!learnedAttacks(name).includes(move)) setMove('');
             }} />
           <MoveSelect label="使った技" value={move} choices={learnedMoves} onChange={name => { clear(); setMove(name); }} />
           <AbilitySelect name={opponent} ability={ability} unknown onChange={a => { clear(); setAbility(a); }} />
           <Select label="相手の持ち物" value={item} onChange={i => { clear(); setItem(i); }}>
             <option value="?">不明（火力補正を比較）</option><option value="">持ち物なし</option>
-            {items.map(i => <option key={i} value={i}>{jp(i)}</option>)}
+            {item && item !== '?' && !itemChoices.includes(item) && <option value={item}>{jp(item)}（選択中）</option>}
+            {itemChoices.map(i => <option key={i} value={i}>
+              {i === 'Leftovers' ? '持ち物あり（火力補正なし）' : candidateItemLabel(i, move)}
+            </option>)}
           </Select>
         </div>
         <BattleConditions value={conditions} onChange={c => { clear(); setConditions(c); }} reverse />

@@ -74,18 +74,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   padding: 8px 10px; font-size: 14px; color: var(--text);
 }
 .field input::placeholder { color: #68766d; }
-.species-select { display: grid; gap: 8px; min-width: 0; }
-.species-select input, .species-select select { font-size: 16px; }
-.species-select .note { margin: 0; }
-.search { position: relative; }
-.search-menu {
-  position: absolute; top: calc(100% + 3px); z-index: 5; width: 100%; max-height: 235px; overflow-y: auto;
-  background: #fff; border: 1px solid #dce4da; border-radius: 8px; box-shadow: 0 9px 24px #15332118;
-}
-.search-menu button { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 6px; border: 0; background: #fff; padding: 9px; color: var(--text); }
-.search-menu button:hover, .search-menu button:focus { background: var(--light); }
-.search-menu small { color: var(--muted); }
-.search-menu p { padding: 0 10px; color: var(--muted); }
+.filter-select { display: grid; gap: 8px; min-width: 0; }
+.filter-select input, .filter-select select { font-size: 16px; }
+.filter-select .note { margin: 0; }
 .summary-badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 10px; }
 .summary-badges span { background: #edf3ea; padding: 3px 7px; border-radius: 5px; color: var(--green); font-size: 11px; }
 .stat-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: #f4f7f1; border: 1px solid #e9eee6; border-radius: 8px; }

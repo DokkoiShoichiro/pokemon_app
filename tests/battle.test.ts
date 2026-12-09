@@ -1,10 +1,32 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 import { learnedAttacks } from '../src/learnsets.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
 const dragonite = { ...newBuild('Dragonite'), ability: 'Multiscale' };
+
+test('roster item choices keep only the species-compatible Mega Stones and prioritize practical defaults', () => {
+  const charizard = rosterItemChoices('Charizard');
+  assert.ok(charizard.featured.includes('Focus Sash') && charizard.featured.includes('Rocky Helmet'));
+  assert.ok(charizard.featured.includes('Charizardite X') && charizard.featured.includes('Charizardite Y'));
+  assert.ok(charizard.available.includes('Shell Bell') && !charizard.featured.includes('Shell Bell'));
+  assert.ok(!charizard.available.includes('Garchompite'));
+  assert.ok(!rosterItemChoices('Charizard-Mega-X').available.includes('Charizardite Y'));
+  assert.ok(rosterItemChoices('Tatsugiri-Droopy-Mega').featured.includes('Tatsugirinite'));
+});
+
+test('reverse item menu follows move category, effective type, and type effectiveness', () => {
+  const c = defaultConditions();
+  const ground = reverseItemChoices('Flygon', 'Levitate', newBuild(), 'Earthquake', c);
+  assert.ok(ground.includes('Soft Sand') && ground.includes('Choice Band'));
+  assert.ok(!ground.some(item => ['Expert Belt', 'Choice Specs', 'Charcoal', 'Leftovers', 'Garchompite'].includes(item)));
+  assert.ok(reverseItemChoices('Flygon', 'Levitate', newBuild('Registeel'), 'Earthquake', c).includes('Expert Belt'));
+
+  const fairy = reverseItemChoices('Sylveon', 'Pixilate', newBuild(), 'Hyper Voice', c);
+  assert.ok(fairy.includes('Fairy Feather') && fairy.includes('Choice Specs'));
+  assert.ok(!fairy.includes('Silk Scarf') && !fairy.includes('Choice Band'));
+});
 
 test('Champions move lists contain learned attacks and respect battle and appliance forms', () => {
   const garchomp = learnedAttacks('Garchomp');
