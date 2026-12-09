@@ -6,7 +6,7 @@ import {
   summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
-  AbilitySelect, BattleConditions, BuildFields, BuildSelect, NumberField, Panel, Search, Select, StatStrip, recordName,
+  AbilitySelect, BattleConditions, BuildFields, BuildSelect, MoveSelect, NumberField, Panel, Search, Select, StatStrip, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
 import { learnedAttacks } from './learnsets.ts';
@@ -243,9 +243,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
               clear(); setOpponent(name); setAbility('');
               if (!learnedAttacks(name).includes(move)) setMove('');
             }} />
-          <Search label="使った技" value={move} choices={learnedMoves}
-            placeholder={learnedMoves.length ? '覚える攻撃技を検索' : '覚える攻撃技がありません'}
-            onChange={name => { clear(); setMove(name); }} />
+          <MoveSelect label="使った技" value={move} choices={learnedMoves} onChange={name => { clear(); setMove(name); }} />
           <AbilitySelect name={opponent} ability={ability} unknown onChange={a => { clear(); setAbility(a); }} />
           <Select label="相手の持ち物" value={item} onChange={i => { clear(); setItem(i); }}>
             <option value="?">不明（火力補正を比較）</option><option value="">持ち物なし</option>
@@ -314,8 +312,8 @@ function Forward({ records }: { records: BuildRecord[] }) {
             reset(); setAttackId(id); setConditions(c => ({ ...c, attacker: { ...c.attacker, hp: undefined } }));
             if (!learnedAttacks(records.find(r => r.id === id)?.species).includes(selectedMove)) setMove('');
           }} />
-          <Search label="攻撃技" value={selectedMove} choices={learnedMoves}
-            placeholder={learnedMoves.length ? '覚える攻撃技を検索' : attacker ? '覚える攻撃技がありません' : '攻撃側を選んでください'}
+          <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves}
+            empty={attacker ? undefined : '攻撃側を選んでください'}
             onChange={name => { reset(); setMove(name); }} />
         </div>
         {attacker && <p className="note">特性　{jp(attacker.ability)}</p>}

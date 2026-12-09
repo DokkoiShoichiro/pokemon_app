@@ -18,12 +18,23 @@ export function Panel({ title, subtitle, children, step }: {
   </section>;
 }
 
-export function Select({ label, value, onChange, children }: {
-  label: string; value: string; onChange: (v: string) => void; children: ReactNode;
+export function Select({ label, value, onChange, children, disabled = false }: {
+  label: string; value: string; onChange: (v: string) => void; children: ReactNode; disabled?: boolean;
 }) {
   return <label className="field"><span>{label}</span>
-    <select value={value} onChange={event => onChange(event.target.value)}>{children}</select>
+    <select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>{children}</select>
   </label>;
+}
+
+export function MoveSelect({ label, value, choices, onChange, empty = '覚える攻撃技がありません' }: {
+  label: string; value: string; choices: string[]; onChange: (move: string) => void; empty?: string;
+}) {
+  const options = choices.map(move => ({ move, name: jp(move) }));
+  options.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  return <Select label={label} value={value} onChange={onChange} disabled={!options.length}>
+    <option value="" disabled>{options.length ? '覚える攻撃技を選択' : empty}</option>
+    {options.map(({ move, name }) => <option key={move} value={move}>{name}</option>)}
+  </Select>;
 }
 
 export function Search({ label, value, choices, onChange, empty, placeholder }: {
@@ -49,7 +60,10 @@ export function Search({ label, value, choices, onChange, empty, placeholder }: 
           setQuery(null);
         }
       }} />
-    {query !== null && <div className="search-menu">
+    {query !== null && <div className="search-menu" onPointerDown={event => {
+      // Safari can blur the input before a tapped option receives its click.
+      if ((event.target as Element).closest('button')) event.preventDefault();
+    }}>
       {empty && !query && <button type="button" onClick={() => { onChange(''); setQuery(null); }}>{empty}</button>}
       {matches.slice(0, 80).map(choice => <button key={choice} type="button" onClick={() => {
         onChange(choice);
