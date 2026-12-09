@@ -284,6 +284,9 @@
   "Clefable-Mega": [
     "Magic Bounce"
   ],
+  "Cobalion": [
+    "Justified"
+  ],
   "Cofagrigus": [
     "Mummy"
   ],
@@ -304,6 +307,9 @@
   ],
   "Crabominable-Mega": [
     "Iron Fist"
+  ],
+  "Cryogonal": [
+    "Levitate"
   ],
   "Decidueye": [
     "Overgrow",
@@ -333,6 +339,11 @@
   "Ditto": [
     "Limber",
     "Imposter"
+  ],
+  "Dondozo": [
+    "Unaware",
+    "Oblivious",
+    "Water Veil"
   ],
   "Dragalge": [
     "Poison Point",
@@ -424,6 +435,11 @@
   "Feraligatr-Mega": [
     "Dragonize"
   ],
+  "Flamigo": [
+    "Scrappy",
+    "Tangled Feet",
+    "Costar"
+  ],
   "Flapple": [
     "Ripen",
     "Gluttony",
@@ -443,6 +459,9 @@
   "Florges": [
     "Flower Veil",
     "Symbiosis"
+  ],
+  "Flygon": [
+    "Levitate"
   ],
   "Forretress": [
     "Sturdy",
@@ -575,6 +594,11 @@
     "Frisk",
     "Insomnia"
   ],
+  "Grafaiai": [
+    "Unburden",
+    "Poison Touch",
+    "Prankster"
+  ],
   "Grapploct": [
     "Limber",
     "Technician"
@@ -583,6 +607,9 @@
     "Torrent",
     "Protean"
   ],
+  "Greninja-Bond": [
+    "Battle Bond"
+  ],
   "Greninja-Mega": [
     "Protean"
   ],
@@ -590,6 +617,11 @@
     "Prankster",
     "Frisk",
     "Pickpocket"
+  ],
+  "Grumpig": [
+    "Thick Fat",
+    "Own Tempo",
+    "Gluttony"
   ],
   "Gyarados": [
     "Intimidate",
@@ -611,6 +643,13 @@
   "Hawlucha-Mega": [
     "No Guard",
     "Limber"
+  ],
+  "Heatran": [
+    "Flash Fire",
+    "Flame Body"
+  ],
+  "Heatran-Mega": [
+    "Water Compaction"
   ],
   "Heliolisk": [
     "Dry Skin",
@@ -683,6 +722,10 @@
   "Kangaskhan-Mega": [
     "Parental Bond"
   ],
+  "Kecleon": [
+    "Color Change",
+    "Protean"
+  ],
   "Kingambit": [
     "Defiant",
     "Supreme Overlord",
@@ -706,6 +749,18 @@
     "Intimidate",
     "Moxie",
     "Anger Point"
+  ],
+  "Latias": [
+    "Levitate"
+  ],
+  "Latias-Mega": [
+    "Levitate"
+  ],
+  "Latios": [
+    "Levitate"
+  ],
+  "Latios-Mega": [
+    "Levitate"
   ],
   "Leafeon": [
     "Leaf Guard",
@@ -984,6 +1039,11 @@
     "Weak Armor",
     "Cursed Body"
   ],
+  "Porygon-Z": [
+    "Adaptability",
+    "Download",
+    "Analytic"
+  ],
   "Primarina": [
     "Torrent",
     "Liquid Voice"
@@ -1021,6 +1081,27 @@
   "Rampardos": [
     "Mold Breaker",
     "Sheer Force"
+  ],
+  "Regice": [
+    "Clear Body",
+    "Ice Body"
+  ],
+  "Regidrago": [
+    "Dragon's Maw"
+  ],
+  "Regieleki": [
+    "Transistor"
+  ],
+  "Regigigas": [
+    "Slow Start"
+  ],
+  "Regirock": [
+    "Clear Body",
+    "Sturdy"
+  ],
+  "Registeel": [
+    "Clear Body",
+    "Light Metal"
   ],
   "Reuniclus": [
     "Overcoat",
@@ -1136,6 +1217,10 @@
   "Serperior": [
     "Overgrow",
     "Contrary"
+  ],
+  "Seviper": [
+    "Shed Skin",
+    "Infiltrator"
   ],
   "Sharpedo": [
     "Rough Skin",
@@ -1293,6 +1378,27 @@
     "Flame Body",
     "Gale Wings"
   ],
+  "Tatsugiri": [
+    "Commander",
+    "Storm Drain"
+  ],
+  "Tatsugiri-Curly-Mega": [
+    "Special Order"
+  ],
+  "Tatsugiri-Droopy": [
+    "Commander",
+    "Storm Drain"
+  ],
+  "Tatsugiri-Droopy-Mega": [
+    "Special Order"
+  ],
+  "Tatsugiri-Stretchy": [
+    "Commander",
+    "Storm Drain"
+  ],
+  "Tatsugiri-Stretchy-Mega": [
+    "Special Order"
+  ],
   "Tauros": [
     "Intimidate",
     "Anger Point",
@@ -1312,6 +1418,9 @@
     "Intimidate",
     "Anger Point",
     "Cud Chew"
+  ],
+  "Terrakion": [
+    "Justified"
   ],
   "Thievul": [
     "Run Away",
@@ -1417,6 +1526,9 @@
     "Chlorophyll",
     "Effect Spore"
   ],
+  "Virizion": [
+    "Justified"
+  ],
   "Vivillon": [
     "Shield Dust",
     "Compound Eyes",
@@ -1459,6 +1571,10 @@
     "Intimidate",
     "Frisk",
     "Sap Sipper"
+  ],
+  "Zangoose": [
+    "Immunity",
+    "Toxic Boost"
   ],
   "Zoroark": [
     "Illusion"

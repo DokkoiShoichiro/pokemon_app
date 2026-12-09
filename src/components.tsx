@@ -42,7 +42,8 @@ export function Search({ label, value, choices, onChange, empty, placeholder }: 
 }) {
   const id = useId();
   const [query, setQuery] = useState<string | null>(null);
-  const matches = choices.filter(c => !query || `${jp(c)} ${c}`.toLowerCase().includes(query.toLowerCase()));
+  const searchText = query?.normalize('NFKC').toLowerCase();
+  const matches = choices.filter(c => !searchText || `${jp(c)} ${c}`.normalize('NFKC').toLowerCase().includes(searchText));
   return <div className="field search" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setQuery(null);
   }}>

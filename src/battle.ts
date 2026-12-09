@@ -1,9 +1,9 @@
-import { calculate, Field, Generations, Move, Pokemon, toID, type StatID, type State } from '@smogon/calc';
+import { calculate, Field, Move, Pokemon, toID, type StatID, type State } from '@smogon/calc';
 import { getItemBoostType } from '@smogon/calc/dist/items.js';
+import { champions } from './champions.ts';
 import translations from './names.json' with { type: 'json' };
 import speciesAbilities from './species-abilities.json' with { type: 'json' };
 
-export const champions = Generations.get(0);
 export const stats = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
 export const statNames = { hp: 'HP', atk: '攻撃', def: '防御', spa: '特攻', spd: '特防', spe: '素早さ' };
 export type Points = Record<StatID, number>;
@@ -82,7 +82,7 @@ const unsupportedMoves = new Set([
 ]);
 const unsupportedAbilities = new Set(['Analytic', 'Parental Bond', 'Disguise', 'Ice Face', 'Supreme Overlord', 'Rivalry']);
 const unsupportedItems = new Set(['Metronome']);
-const unsupportedReverseMoves = new Set(['Eruption', 'Water Spout', 'Flail', 'Reversal']);
+const unsupportedReverseMoves = new Set(['Eruption', 'Water Spout', 'Dragon Energy', 'Flail', 'Reversal']);
 const unboostedHeldItem = 'unboosted-held-item';
 const itemMultipliers = new Map<string, number>([
   ...items.filter(name => getItemBoostType(name)).map(name => [name, 1.2] as const),

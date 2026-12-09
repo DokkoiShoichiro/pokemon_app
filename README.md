@@ -49,3 +49,5 @@ PagesはWeb画面と計算用ファイルを配信します。ログインと育
 計算エンジンは [@smogon/calc 0.12.0](https://www.npmjs.com/package/@smogon/calc/v/0.12.0)（Championsルール）に固定しています。特性候補に [Pokémon Showdownの図鑑データ](https://github.com/smogon/pokemon-showdown/blob/59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4/data/pokedex.ts)、日本語名に [PokéAPIの名称データ](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv) を使用しています。[ライセンス表記](public/third-party-notices.txt)
 
 通常計算と逆算の技一覧は、Champions用の習得技データと計算エンジンの技データの両方にある攻撃技を収録しています。メガシンカなどの戦闘中に変化するフォルムでは、変化前に覚える攻撃技を使います。[Championsの習得技データ](https://github.com/smogon/pokemon-showdown/blob/59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4/data/mods/champions/learnsets.ts)
+
+計算ライブラリの図鑑に未収録だったChampionsの32種・フォルムは、Showdownの図鑑とChampions向けの収録データを使って追加しています。[Championsの収録データ](https://github.com/smogon/pokemon-showdown/blob/59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4/data/mods/champions/formats-data.ts)

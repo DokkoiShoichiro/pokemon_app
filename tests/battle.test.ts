@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, candidateItemLabel, damageRolls, defaultConditions, newBuild, reverseDamage, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 import { learnedAttacks } from '../src/learnsets.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
@@ -16,6 +16,44 @@ test('Champions move lists contain learned attacks and respect battle and applia
   assert.deepEqual(learnedAttacks('Charizard-Mega-X'), learnedAttacks('Charizard'));
   assert.ok(learnedAttacks('Floette-Mega').includes('Light of Ruin'));
   assert.deepEqual(learnedAttacks('Ditto'), []);
+});
+
+test('new Champions species can be saved and used in both calculations', () => {
+  const attacker = newBuild('Flygon');
+  const defender = newBuild('Registeel');
+  assert.ok(species.includes(attacker.species));
+  assert.equal(jp(attacker.species), 'フライゴン');
+  assert.equal(validateBuild(attacker), '');
+  assert.deepEqual(actualStats(attacker), { hp: 155, atk: 120, def: 100, spa: 100, spd: 100, spe: 120 });
+  assert.ok(learnedAttacks('Latias-Mega').includes('Mist Ball'));
+  assert.ok(learnedAttacks('Tatsugiri-Droopy-Mega').includes('Hydro Pump'));
+  assert.ok(items.includes('Heatranite') && items.includes('Tatsugirinite'));
+  const c = defaultConditions();
+  const before = actualStats(defender).hp;
+  const loss = damageRolls(attacker, defender, 'Earthquake', c).rolls[0];
+  const { matches } = reverseDamage(attacker.species, attacker.ability, '', defender, 'Earthquake', c,
+    { before, loss, fainted: false });
+  assert.ok(matches.some(match => match.nature === '無補正' && match.points.includes(0)));
+});
+
+test('new Champions ability modifiers and HP-dependent move powers apply to damage', () => {
+  const grumpig = newBuild('Grumpig');
+  const c = defaultConditions();
+  assert.equal(damageRolls(newBuild('Regieleki'), grumpig, 'Thunder Cage', c).rolls.at(-1), 66);
+  assert.equal(damageRolls(newBuild('Regidrago'), grumpig, 'Dragon Energy', c).rolls.at(-1), 139);
+  assert.equal(damageRolls(newBuild('Tatsugiri-Curly-Mega'), grumpig, 'Hydro Pump', c).rolls.at(-1), 132);
+  assert.equal(damageRolls({ ...newBuild('Porygon-Z'), ability: 'Download' }, newBuild(), 'Tri Attack', c).rolls.at(-1), 118);
+
+  const regigigas = newBuild('Regigigas');
+  assert.equal(damageRolls(regigigas, grumpig, 'Crush Grip', c).rolls.at(-1), 169);
+  c.attacker.abilityOn = true;
+  assert.equal(damageRolls(regigigas, grumpig, 'Crush Grip', c).rolls.at(-1), 85);
+  c.defender.hp = 78;
+  assert.equal(damageRolls(regigigas, grumpig, 'Crush Grip', c).movePower, 60);
+
+  const zangoose = { ...newBuild('Zangoose'), ability: 'Toxic Boost' };
+  c.attacker.status = 'psn';
+  assert.equal(damageRolls(zangoose, grumpig, 'Quick Attack', c).rolls.at(-1), 85);
 });
 
 test('both abilities contribute to the Champions physical damage rolls', () => {
