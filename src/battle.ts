@@ -34,7 +34,6 @@ export const species: string[] = [...champions.species].map(x => x.name);
 export const natures: string[] = [...champions.natures].map(x => x.name);
 // Include the Choice items requested for matchup comparison as well as the snapshot's item list.
 export const items: string[] = [...new Set([...Array.from(champions.items, x => x.name), 'Choice Band', 'Choice Specs'])].sort();
-export const moves = [...champions.moves].filter(x => x.category !== 'Status').map(x => x.name);
 export const abilitiesFor = (name: string) => abilityMap[name] ?? [];
 export const emptyPoints = (): Points => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
 export const newBuild = (species = 'Garchomp'): Build => ({

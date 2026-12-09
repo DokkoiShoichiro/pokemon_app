@@ -26,8 +26,8 @@ export function Select({ label, value, onChange, children }: {
   </label>;
 }
 
-export function Search({ label, value, choices, onChange, empty }: {
-  label: string; value: string; choices: string[]; onChange: (v: string) => void; empty?: string;
+export function Search({ label, value, choices, onChange, empty, placeholder }: {
+  label: string; value: string; choices: string[]; onChange: (v: string) => void; empty?: string; placeholder?: string;
 }) {
   const id = useId();
   const [query, setQuery] = useState<string | null>(null);
@@ -36,9 +36,11 @@ export function Search({ label, value, choices, onChange, empty }: {
     if (!event.currentTarget.contains(event.relatedTarget)) setQuery(null);
   }}>
     <label htmlFor={id}>{label}</label>
-    <input id={id} autoComplete="off" placeholder={empty ?? '名前で検索'} value={query ?? (value && value !== '?' ? jp(value) : '')}
+    <input id={id} autoComplete="off" disabled={!choices.length} placeholder={placeholder ?? empty ?? '名前で検索'}
+      value={query ?? (value && value !== '?' ? jp(value) : '')}
       aria-expanded={query !== null}
-      onFocus={() => setQuery('')} onChange={e => setQuery(e.target.value)}
+      onFocus={() => setQuery('')} onClick={() => setQuery(current => current ?? '')}
+      onChange={e => setQuery(e.target.value)}
       onKeyDown={event => {
         if (event.key === 'Escape') setQuery(null);
         if (event.key === 'Enter' && query !== null && matches[0]) {

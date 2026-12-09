@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type SetStateActi
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
-  actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, moves, newBuild, reverseDamage, species, statNames,
+  actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, species, statNames,
   summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
   AbilitySelect, BattleConditions, BuildFields, BuildSelect, NumberField, Panel, Search, Select, StatStrip, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
+import { learnedAttacks } from './learnsets.ts';
 import './style.css';
 
 type Tab = 'reverse' | 'forward' | 'roster';
@@ -167,6 +168,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   const [ability, setAbility] = useState('');
   const [item, setItem] = useState('?');
   const [move, setMove] = useState('Earthquake');
+  const learnedMoves = learnedAttacks(opponent);
   const [mode, setMode] = useState<'hp' | 'loss'>('hp');
   const [before, setBefore] = useState('');
   const [after, setAfter] = useState('');
@@ -191,6 +193,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
     event.preventDefault();
     clear();
     if (!defender || max === undefined) { setError('受けた育成個体を登録してください。'); return; }
+    if (!learnedMoves.includes(move)) { setError('相手が覚える攻撃技を選んでください。'); return; }
     if (!(mode === 'hp' ? after : loss)) { setError('攻撃後HPまたは減少量を入力してください。'); return; }
     const start = before ? Number(before) : max;
     const end = mode === 'hp' ? Number(after) : start - Number(loss);
@@ -231,8 +234,13 @@ function Reverse({ records }: { records: BuildRecord[] }) {
       <Panel title="相手の攻撃" step="↗">
         <div className="form-grid">
           <Search label="相手のポケモン・フォルム" value={opponent} choices={species}
-            onChange={name => { clear(); setOpponent(name); setAbility(''); }} />
-          <Search label="使った技" value={move} choices={moves} onChange={name => { clear(); setMove(name); }} />
+            onChange={name => {
+              clear(); setOpponent(name); setAbility('');
+              if (!learnedAttacks(name).includes(move)) setMove('');
+            }} />
+          <Search label="使った技" value={move} choices={learnedMoves}
+            placeholder={learnedMoves.length ? '覚える攻撃技を検索' : '覚える攻撃技がありません'}
+            onChange={name => { clear(); setMove(name); }} />
           <AbilitySelect name={opponent} ability={ability} unknown onChange={a => { clear(); setAbility(a); }} />
           <Select label="相手の持ち物" value={item} onChange={i => { clear(); setItem(i); }}>
             <option value="?">不明（火力補正を比較）</option><option value="">持ち物なし</option>
@@ -281,13 +289,16 @@ function Forward({ records }: { records: BuildRecord[] }) {
   const [error, setError] = useState('');
   const attacker = records.find(r => r.id === attackId) ?? records[0];
   const defender = records.find(r => r.id === defenseId) ?? records[1] ?? records[0];
+  const learnedMoves = learnedAttacks(attacker?.species);
+  const selectedMove = learnedMoves.includes(move) ? move : '';
   function reset() { setResult(undefined); setError(''); }
   function submit(event: FormEvent) {
     event.preventDefault();
     reset();
     try {
       if (!attacker || !defender) throw new Error('攻撃側と防御側の育成個体を登録してください。');
-      setResult(damageRolls(attacker, defender, move, conditions));
+      if (!selectedMove) throw new Error('攻撃側が覚える攻撃技を選んでください。');
+      setResult(damageRolls(attacker, defender, selectedMove, conditions));
     } catch (err) { setError(message(err)); }
   }
   return <div className="workbench">
@@ -296,8 +307,11 @@ function Forward({ records }: { records: BuildRecord[] }) {
         <div className="form-grid">
           <BuildSelect label="攻撃する育成個体" records={records} build={attacker} onChange={id => {
             reset(); setAttackId(id); setConditions(c => ({ ...c, attacker: { ...c.attacker, hp: undefined } }));
+            if (!learnedAttacks(records.find(r => r.id === id)?.species).includes(selectedMove)) setMove('');
           }} />
-          <Search label="攻撃技" value={move} choices={moves} onChange={name => { reset(); setMove(name); }} />
+          <Search label="攻撃技" value={selectedMove} choices={learnedMoves}
+            placeholder={learnedMoves.length ? '覚える攻撃技を検索' : attacker ? '覚える攻撃技がありません' : '攻撃側を選んでください'}
+            onChange={name => { reset(); setMove(name); }} />
         </div>
         {attacker && <p className="note">特性　{jp(attacker.ability)}</p>}
       </Panel>
@@ -313,8 +327,8 @@ function Forward({ records }: { records: BuildRecord[] }) {
     </form>
     <Panel title="ダメージ範囲" step="↗">
       <div aria-live="polite">
-        {error ? <p className="alert" role="alert">{error}</p> : result && attacker && defender
-          ? <DamageGraphic result={result} attacker={attacker.species} defender={defender.species} move={move} />
+        {error ? <p className="alert" role="alert">{error}</p> : result && attacker && defender && selectedMove
+          ? <DamageGraphic result={result} attacker={attacker.species} defender={defender.species} move={selectedMove} />
           : <EmptyResult forward />}
       </div>
     </Panel>

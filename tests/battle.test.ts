@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actualStats, candidateItemLabel, damageRolls, defaultConditions, newBuild, reverseDamage, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { learnedAttacks } from '../src/learnsets.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
 const dragonite = { ...newBuild('Dragonite'), ability: 'Multiscale' };
+
+test('Champions move lists contain learned attacks and respect battle and appliance forms', () => {
+  const garchomp = learnedAttacks('Garchomp');
+  assert.ok(garchomp.includes('Earthquake'));
+  assert.ok(!garchomp.includes('Hydro Pump') && !garchomp.includes('Protect'));
+  assert.ok(learnedAttacks('Rotom-Wash').includes('Hydro Pump'));
+  assert.ok(!learnedAttacks('Rotom-Wash').includes('Overheat'));
+  assert.ok(learnedAttacks('Rotom-Heat').includes('Overheat'));
+  assert.deepEqual(learnedAttacks('Charizard-Mega-X'), learnedAttacks('Charizard'));
+  assert.ok(learnedAttacks('Floette-Mega').includes('Light of Ruin'));
+  assert.deepEqual(learnedAttacks('Ditto'), []);
+});
 
 test('both abilities contribute to the Champions physical damage rolls', () => {
   const c = defaultConditions();
