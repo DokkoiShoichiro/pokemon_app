@@ -15,6 +15,8 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      html_sha256: ${{ steps.html.outputs.sha256 }}
     permissions:
       contents: read
       pages: read
@@ -34,6 +36,9 @@ jobs:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      - name: Record the built page digest
+        id: html
+        run: sha256sum dist/index.html | awk '{ print "sha256=" $1 }' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -50,3 +55,31 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+      - name: Verify the live GitHub Pages HTML
+        env:
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.html_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -n "$PAGES_URL" && test -n "$EXPECTED_SHA256"
+          origin="${PAGES_URL%/}/"
+          downloaded="$RUNNER_TEMP/pages-response.html"
+          for path in '' index.html; do
+            url="${origin}${path}?verify=${GITHUB_SHA}"
+            received=''
+            for attempt in 1 2 3 4 5; do
+              if curl --silent --show-error --location --max-time 12 --output "$downloaded" \
+                --header 'Cache-Control: no-cache' --write-out 'HTTP %{http_code} %{content_type}\n' "$url"; then
+                received=$(sha256sum "$downloaded" | cut -d ' ' -f 1)
+                if [ "$received" = "$EXPECTED_SHA256" ]; then break; fi
+              fi
+              if [ "$attempt" -lt 5 ]; then sleep 5; fi
+            done
+            if [ "$received" != "$EXPECTED_SHA256" ]; then
+              echo "::error::The live page at ${origin}${path} differs from the built HTML. Expected $EXPECTED_SHA256, received $received."
+              grep -aoE '<script[^>]* src="[^"<>]+"[^>]*>' "$downloaded" | head -8 || true
+              gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{build_type, source, status, html_url}' || true
+              exit 1
+            fi
+            echo "The live page matches the build: ${origin}${path}"
+          done
