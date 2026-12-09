@@ -42,6 +42,8 @@ npm run build
 
 PagesはWeb画面と計算用ファイルを配信します。ログインと育成個体の保存はSupabaseが担当します。同期用の変数がない状態でも、ブラウザ内の計算とゲスト保存を利用できます。
 
+公開先の `app.html` からもアプリを開けます。GitHub Actionsは配信のたびに最新ビルドをこのURLに配置します。リポジトリに置いたビルド済みの `app.html` は、開発用HTMLが直接配信された場合に計算とゲスト保存を開けるようにするための復旧用です。
+
 ## データ
 
 計算エンジンは [@smogon/calc 0.12.0](https://www.npmjs.com/package/@smogon/calc/v/0.12.0)（Championsルール）に固定しています。特性候補に [Pokémon Showdownの図鑑データ](https://github.com/smogon/pokemon-showdown/blob/59d1ddf8aa3d01bb54ad3a5a0721b8543f5ceeb4/data/pokedex.ts)、日本語名に [PokéAPIの名称データ](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv) を使用しています。[ライセンス表記](public/third-party-notices.txt)

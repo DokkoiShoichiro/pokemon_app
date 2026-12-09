@@ -47,6 +47,8 @@
         window.setTimeout(function () { showRetry('アプリの起動に時間がかかっています。', true); }, 8000);
       })();
     </script>
-    <script type="module" src="/src/main.tsx"></script>
+    <script id="unbuilt-entry">
+      window.location.replace(new URL('./app.html', window.location.href).href);
+    </script>
   </body>
 </html>
