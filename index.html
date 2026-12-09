@@ -16,17 +16,18 @@
     <div id="root"></div>
     <script>
       (function () {
-        function showRetry(error) {
+        function showRetry(error, stillLoading) {
           var message = document.getElementById('startup-message');
           var retry = document.getElementById('startup-retry');
           var detail = document.getElementById('startup-error');
           if (!message || !retry) return;
           message.textContent = '対戦ラボをまだ読み込めていません。';
-          if (error && detail && detail.hidden) {
+          if (error && detail && (detail.hidden || !stillLoading)) {
             detail.textContent = error;
             detail.hidden = false;
           }
           var url = new URL(window.location.href);
+          if (url.pathname.charAt(url.pathname.length - 1) === '/') url.pathname += 'index.html';
           url.searchParams.set('reload', Date.now());
           retry.href = url.href;
           retry.hidden = false;
@@ -35,13 +36,15 @@
           if (event.target === window) {
             showRetry('起動エラー: ' + (event.message || 'JavaScriptを実行できませんでした。'));
           } else if (event.target && event.target.tagName === 'SCRIPT') {
-            showRetry('読み込みエラー: JavaScriptを読み込めませんでした。');
+            var source = event.target.getAttribute('src');
+            var file = source ? new URL(source, window.location.href).pathname : 'ページ内のJavaScript';
+            showRetry('読み込みエラー: ' + file + ' を読み込めませんでした。');
           }
         }, true);
         window.addEventListener('unhandledrejection', function (event) {
           showRetry('起動エラー: ' + (event.reason && event.reason.message || '処理を完了できませんでした。'));
         });
-        window.setTimeout(function () { showRetry('アプリの起動に時間がかかっています。'); }, 8000);
+        window.setTimeout(function () { showRetry('アプリの起動に時間がかかっています。', true); }, 8000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

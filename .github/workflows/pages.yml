@@ -64,12 +64,14 @@ jobs:
           test -n "$PAGES_URL" && test -n "$EXPECTED_SHA256"
           origin="${PAGES_URL%/}/"
           downloaded="$RUNNER_TEMP/pages-response.html"
+          safari_ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
           for path in '' index.html; do
             url="${origin}${path}?verify=${GITHUB_SHA}"
             received=''
             for attempt in 1 2 3 4 5; do
               if curl --silent --show-error --location --max-time 12 --output "$downloaded" \
-                --header 'Cache-Control: no-cache' --write-out 'HTTP %{http_code} %{content_type}\n' "$url"; then
+                --user-agent "$safari_ua" --header 'Cache-Control: no-cache' \
+                --write-out 'HTTP %{http_code} %{content_type}\n' "$url"; then
                 received=$(sha256sum "$downloaded" | cut -d ' ' -f 1)
                 if [ "$received" = "$EXPECTED_SHA256" ]; then break; fi
               fi
