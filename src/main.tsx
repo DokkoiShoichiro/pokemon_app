@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
@@ -105,7 +105,7 @@ function Workspace({ signedIn }: { signedIn: boolean }) {
 
   return <main className="shell">
     <nav className="navigation" aria-label="機能">{tabs.map(t => <button key={t.id} type="button"
-      aria-current={t.id === tab ? 'page' : undefined} onClick={() => setTab(t.id)}>
+      aria-controls={`${t.id}-view`} aria-current={t.id === tab ? 'page' : undefined} onClick={() => setTab(t.id)}>
       <b aria-hidden="true">{t.icon}</b>{t.label}
     </button>)}</nav>
     <div className="page-heading">
@@ -113,9 +113,9 @@ function Workspace({ signedIn }: { signedIn: boolean }) {
       <span className="format"><i /> シングル / Lv.50</span>
     </div>
     {(syncError || guest?.warning) && <p className="alert" role="alert">{syncError || guest?.warning}</p>}
-    {tab === 'reverse' && <Reverse records={records} />}
-    {tab === 'forward' && <Forward records={records} />}
-    {tab === 'roster' && <Roster records={records} update={updateRecords} signedIn={signedIn} />}
+    <div id="reverse-view" hidden={tab !== 'reverse'}><Reverse records={records} /></div>
+    <div id="forward-view" hidden={tab !== 'forward'}><Forward records={records} /></div>
+    <div id="roster-view" hidden={tab !== 'roster'}><Roster records={records} update={updateRecords} signedIn={signedIn} /></div>
     <footer><span>対戦ラボ</span><span>非公式の対戦分析ツール</span></footer>
   </main>;
 }
@@ -192,13 +192,14 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   const worker = useRef<Worker | null>(null);
   useEffect(() => () => worker.current?.terminate(), []);
 
-  function clear() {
+  const clear = useCallback(() => {
     worker.current?.terminate();
     worker.current = null;
     setBusy(false);
     setResult(undefined);
     setError('');
-  }
+  }, []);
+  useEffect(() => { clear(); }, [clear, defenseRecord?.id, defenseRecord?.version]);
 
   function changeOpponent(name: string, samePokemon: boolean) {
     clear(); setOpponent(name);
