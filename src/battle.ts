@@ -34,6 +34,23 @@ export const species: string[] = [...champions.species].map(x => x.name);
 export const natures: string[] = [...champions.natures].map(x => x.name);
 // Include the Choice items requested for matchup comparison as well as the snapshot's item list.
 export const items: string[] = [...new Set([...Array.from(champions.items, x => x.name), 'Choice Band', 'Choice Specs'])].sort();
+const megaByForm = new Map<string, { base: string; item: string }>();
+const megaByBase = new Map<string, string[]>();
+const speciesNames = new Set(species);
+for (const item of champions.items) {
+  for (const [base, form] of Object.entries(item.megaStone ?? {})) {
+    if (!speciesNames.has(base) || !speciesNames.has(form)) continue;
+    megaByForm.set(form, { base, item: item.name });
+    const forms = megaByBase.get(base) ?? [];
+    forms.push(form);
+    megaByBase.set(base, forms);
+  }
+}
+
+export const baseForm = (name: string) => megaByForm.get(name)?.base ?? name;
+export const megaStoneFor = (name: string) => megaByForm.get(name)?.item;
+export const megaFormsFor = (name: string): readonly string[] => megaByBase.get(baseForm(name)) ?? [];
+
 const commonItems = [
   'Focus Sash', 'Choice Scarf', 'Choice Band', 'Choice Specs', 'Life Orb', 'Expert Belt', 'Assault Vest',
   'Sitrus Berry', 'Lum Berry', 'Leftovers', 'Rocky Helmet', 'Air Balloon', 'Light Clay', 'Mental Herb',
@@ -59,6 +76,18 @@ export const emptyPoints = (): Points => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 
 export const newBuild = (species = 'Garchomp'): Build => ({
   label: '', species, ability: abilitiesFor(species)[0] ?? '', nature: 'Serious', item: '', points: emptyPoints(),
 });
+
+export function battleForm(build: Build, form = build.species): Build {
+  const base = baseForm(build.species);
+  if (baseForm(form) !== base) form = build.species;
+  const stone = megaStoneFor(form) ?? megaStoneFor(build.species);
+  if (form === build.species && (!stone || stone === build.item)) return build;
+  const abilities = abilitiesFor(form);
+  return {
+    ...build, species: form, item: stone ?? build.item,
+    ability: abilities.includes(build.ability) ? build.ability : abilities[0] ?? '',
+  };
+}
 
 export const defaultConditions = (): Conditions => ({
   attacker: { boosts: {}, status: '', abilityOn: false },
@@ -171,7 +200,7 @@ function runDamage(attacker: Build, defender: Build, name: string, c: Conditions
 }
 
 export function reverseItemChoices(opponent: string, ability: string, defender: Build | undefined, move: string, c: Conditions) {
-  if (!defender || moveError(move, true) || buildError(defender)) return [];
+  if (megaStoneFor(opponent) || !defender || moveError(move, true) || buildError(defender)) return [];
   const possible = (ability ? [ability] : abilitiesFor(opponent)).filter(name => !unsupportedAbilities.has(name));
   const candidates = [...itemMultipliers.keys()];
   const acrobatics = move === 'Acrobatics';
@@ -239,17 +268,19 @@ export function reverseDamage(
 
   const possible = ability ? [ability] : abilitiesFor(opponent);
   if (!possible.length || possible.some(a => !abilitiesFor(opponent).includes(a))) throw new Error('相手の特性を選び直してください。');
-  if (item !== '?' && item && !items.includes(item)) throw new Error('相手の持ち物を選び直してください。');
+  const stone = megaStoneFor(opponent);
+  const heldItem = stone ?? item;
+  if (heldItem !== '?' && heldItem && !items.includes(heldItem)) throw new Error('相手の持ち物を選び直してください。');
   const excluded = possible.filter(a => unsupportedAbilities.has(a));
   if (excluded.length === possible.length) throw new Error(`対応範囲外の特性です（${excluded.map(jp).join('、')}）。`);
-  if (unsupportedItems.has(item)) throw new Error(`対応範囲外の持ち物です（${jp(item)}）。`);
-  const unknownItem = item === '?';
+  if (unsupportedItems.has(heldItem)) throw new Error(`対応範囲外の持ち物です（${jp(heldItem)}）。`);
+  const unknownItem = heldItem === '?';
   // Acrobatics distinguishes an active held item from an empty item slot even without an item bonus.
   const acrobatics = move === 'Acrobatics';
   const neutralHeld = acrobatics ? ['Leftovers'] : [];
   const candidates = unknownItem
     ? ['', ...neutralHeld, ...[...itemMultipliers.keys()].filter(name => name !== 'Muscle Band')]
-    : [item];
+    : [heldItem];
 
   const matchMap = new Map<string, Match>();
   const stat: 'atk' | 'spa' = new Move(champions, move).category === 'Physical' ? 'atk' : 'spa';
@@ -274,7 +305,7 @@ export function reverseDamage(
           const boosting = itemMultipliers.has(i) && appliedItem === i;
           const neutralAcrobatics = acrobatics && i === 'Leftovers' && activeItem;
           if (unknownItem && i && !boosting && !neutralAcrobatics) continue;
-          const hypothesis = boosting ? i : acrobatics && activeItem ? unboostedHeldItem : '';
+          const hypothesis = stone ?? (boosting ? i : acrobatics && activeItem ? unboostedHeldItem : '');
           const matching = losses.filter(loss => loss === observed.loss).length;
           if (!matching) continue;
           const key = JSON.stringify([hypothesis, rolls, matching]);

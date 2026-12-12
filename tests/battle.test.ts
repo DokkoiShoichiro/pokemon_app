@@ -1,10 +1,47 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, candidateItemLabel, damageRolls, defaultConditions, items, jp, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, defaultConditions, items, jp, megaFormsFor, megaStoneFor, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 import { learnedAttacks } from '../src/learnsets.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
 const dragonite = { ...newBuild('Dragonite'), ability: 'Multiscale' };
+
+test('Mega forms share their base selection and apply the matching stats, ability, and stone', () => {
+  const charizard = { ...newBuild('Charizard'), ability: 'Solar Power', item: 'Life Orb', nature: 'Adamant' };
+  charizard.points.atk = 32;
+  assert.deepEqual(megaFormsFor('Charizard'), ['Charizard-Mega-X', 'Charizard-Mega-Y']);
+  assert.deepEqual(megaFormsFor('Garchomp'), ['Garchomp-Mega', 'Garchomp-Mega-Z']);
+  assert.deepEqual(megaFormsFor('Rotom-Wash'), []);
+  assert.equal(baseForm('Tatsugiri-Droopy-Mega'), 'Tatsugiri-Droopy');
+  assert.equal(megaStoneFor('Meowstic-F-Mega'), 'Meowsticite');
+
+  const mega = battleForm(charizard, 'Charizard-Mega-X');
+  assert.equal(mega.item, 'Charizardite X');
+  assert.equal(mega.ability, 'Tough Claws');
+  assert.equal(mega.nature, charizard.nature);
+  assert.deepEqual(mega.points, charizard.points);
+  assert.ok(actualStats(mega).atk > actualStats(charizard).atk);
+  assert.equal(battleForm(charizard, baseForm(mega.species)), charizard);
+  assert.equal(battleForm(mega, 'Charizard').item, 'Charizardite X');
+  assert.equal(battleForm(charizard, 'Garchomp-Mega'), charizard);
+
+  const c = defaultConditions();
+  const pikachu = newBuild('Pikachu');
+  assert.ok(damageRolls(pikachu, mega, 'Thunderbolt', c).rolls[0] < damageRolls(pikachu, charizard, 'Thunderbolt', c).rolls[0]);
+});
+
+test('reverse damage for a Mega Pokémon only considers its required stone', () => {
+  const attacker = battleForm(newBuild('Garchomp'), 'Garchomp-Mega-Z');
+  const defender = newBuild('Registeel');
+  const c = defaultConditions();
+  const { maxHP, losses } = damageRolls(attacker, defender, 'Earthquake', c);
+  assert.ok(losses[0] < maxHP);
+  assert.deepEqual(reverseItemChoices(attacker.species, '', defender, 'Earthquake', c), []);
+  const result = reverseDamage(attacker.species, '', '?', defender, 'Earthquake', c,
+    { before: maxHP, loss: losses[0], fainted: false });
+  assert.deepEqual(summarizeItems(result.matches).map(row => row.name), ['Garchompite Z']);
+  assert.ok(result.matches.every(match => match.ability === 'Levitate'));
+});
 
 test('roster item choices keep only the species-compatible Mega Stones and prioritize practical defaults', () => {
   const charizard = rosterItemChoices('Charizard');

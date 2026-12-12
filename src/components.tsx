@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import {
-  abilitiesFor, actualStats, jp, natures, rosterItemChoices, species, statNames, stats, type Build, type BuildRecord,
+  abilitiesFor, actualStats, baseForm, jp, megaFormsFor, megaStoneFor, natures, rosterItemChoices, species, statNames, stats, type Build, type BuildRecord,
   type Conditions, type SideState,
 } from './battle.ts';
 
 export const total = (b: Build) => stats.reduce((sum, stat) => sum + b.points[stat], 0);
-export const recordName = (record: BuildRecord) => `${jp(record.species)}${record.label ? ` / ${record.label}` : ''}`;
+export const recordName = (record: BuildRecord) => `${jp(baseForm(record.species))}${record.label ? ` / ${record.label}` : ''}`;
 
 export function Panel({ title, subtitle, children, step }: {
   title: string; subtitle?: string; children: ReactNode; step?: string;
@@ -38,13 +38,16 @@ export function MoveSelect({ label, value, choices, onChange, empty = '覚える
 }
 
 const normalizeSearch = (text: string) => text.normalize('NFKC').toLowerCase();
-const speciesOptions = species.map(id => ({ id, name: jp(id), searchText: normalizeSearch(`${jp(id)} ${id}`) }))
+const speciesOptions = species.filter(id => !megaStoneFor(id)).map(id => ({ id, name: jp(id),
+  searchText: normalizeSearch([id, ...megaFormsFor(id)].map(name => `${jp(name)} ${name}`).join(' ')),
+}))
   .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
 
 export function SpeciesSelect({ label, value, onChange }: {
   label: string; value: string; onChange: (name: string) => void;
 }) {
   const [query, setQuery] = useState('');
+  const base = baseForm(value);
   const searchText = normalizeSearch(query.trim());
   const filtered = speciesOptions.filter(option => option.searchText.includes(searchText));
 
@@ -54,11 +57,23 @@ export function SpeciesSelect({ label, value, onChange }: {
         onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
         onChange={event => setQuery(event.target.value)} />
     </label>
-    <Select label={label} value={value} onChange={name => { onChange(name); setQuery(''); }}>
-      {!filtered.some(option => option.id === value) && <option value={value}>{jp(value)}</option>}
+    <Select label={label} value={base} onChange={name => { onChange(name); setQuery(''); }}>
+      {!filtered.some(option => option.id === base) && <option value={base}>{jp(base)}</option>}
       {filtered.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
     </Select>
     {!filtered.length && <p className="note" role="status">検索に一致するポケモンがありません。</p>}
+  </div>;
+}
+
+export function MegaToggle({ value, onChange }: { value: string; onChange: (form: string) => void }) {
+  const forms = megaFormsFor(value);
+  if (!forms.length) return null;
+  return <div className="mega-toggle">
+    {forms.map(form => <button type="button" className="secondary" key={form} aria-pressed={form === value}
+      onClick={() => onChange(form === value ? baseForm(value) : form)}>
+      メガ{form.match(/-Mega-([XYZ])$/)?.[1]}
+    </button>)}
+    {megaStoneFor(value) && <span>{jp(value)}</span>}
   </div>;
 }
 
@@ -94,10 +109,10 @@ export function NumberField({ label, value, onChange, min, max, placeholder }: {
   </label>;
 }
 
-export function AbilitySelect({ name, ability, onChange, unknown = false }: {
-  name: string; ability: string; onChange: (value: string) => void; unknown?: boolean;
+export function AbilitySelect({ name, ability, onChange, unknown = false, disabled = false }: {
+  name: string; ability: string; onChange: (value: string) => void; unknown?: boolean; disabled?: boolean;
 }) {
-  return <Select label="特性" value={ability} onChange={onChange}>
+  return <Select label="特性" value={ability} onChange={onChange} disabled={disabled}>
     {unknown && <option value="">不明（候補を比較）</option>}
     {abilitiesFor(name).map(a => <option key={a} value={a}>{jp(a)}</option>)}
   </Select>;
@@ -131,35 +146,46 @@ export function BuildSpeciesSelect({ build, onChange }: BuildFieldsProps) {
     })} />;
 }
 
-export function BuildModifiers({ build, onChange }: BuildFieldsProps) {
+export function BuildModifiers({ build, onChange, preview, onMegaAbilityChange }: BuildFieldsProps & {
+  preview?: Build; onMegaAbilityChange?: (ability: string) => void;
+}) {
+  const current = preview ?? build;
+  const mega = current.species !== build.species;
   return <>
     <Select label="性格" value={build.nature} onChange={nature => onChange({ ...build, nature })}>
       {natures.map(n => <option key={n} value={n}>{jp(n)}</option>)}
     </Select>
-    <AbilitySelect name={build.species} ability={build.ability} onChange={ability => onChange({ ...build, ability })} />
-    <RosterItemSelect key={build.species} speciesName={build.species} value={build.item}
-      onChange={item => onChange({ ...build, item })} />
+    <AbilitySelect name={current.species} ability={current.ability} disabled={mega && !onMegaAbilityChange}
+      onChange={ability => mega ? onMegaAbilityChange?.(ability) : onChange({ ...build, ability })} />
+    {mega ? <label className="field"><span>持ち物</span><input readOnly value={jp(current.item)} /></label>
+      : <RosterItemSelect key={build.species} speciesName={build.species} value={build.item}
+        onChange={item => onChange({ ...build, item })} />}
   </>;
 }
 
-export function BuildPoints({ build, onChange }: BuildFieldsProps) {
+export function BuildPoints({ build, onChange, preview }: BuildFieldsProps & { preview?: Build }) {
   return <>
     <div className="section-label"><h3>能力ポイント</h3><span className={total(build) > 66 ? 'error-text' : ''}>{total(build)} / 66</span></div>
     <div className="point-grid">{stats.map(stat => <NumberField key={stat} label={statNames[stat]} value={build.points[stat]}
       min={0} max={32} onChange={v => onChange({ ...build, points: { ...build.points, [stat]: Number(v) } })} />)}</div>
-    <StatStrip build={build} />
+    <StatStrip build={preview ?? build} />
   </>;
 }
 
-export function BuildFields({ build, onChange }: BuildFieldsProps) {
+export function BuildFields({ build, onChange, preview, onMegaChange }: BuildFieldsProps & {
+  preview: Build; onMegaChange: (form: string) => void;
+}) {
   return <>
     <div className="form-grid">
-      <BuildSpeciesSelect build={build} onChange={onChange} />
+      <div className="filter-select">
+        <BuildSpeciesSelect build={build} onChange={onChange} />
+        <MegaToggle value={preview.species} onChange={onMegaChange} />
+      </div>
       <label className="field"><span>育成メモ</span><input value={build.label} maxLength={60}
         placeholder="例 物理アタッカー" onChange={e => onChange({ ...build, label: e.target.value })} /></label>
-      <BuildModifiers build={build} onChange={onChange} />
+      <BuildModifiers build={build} preview={preview} onChange={onChange} />
     </div>
-    <BuildPoints build={build} onChange={onChange} />
+    <BuildPoints build={build} preview={preview} onChange={onChange} />
   </>;
 }
 

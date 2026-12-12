@@ -77,6 +77,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .filter-select { display: grid; gap: 8px; min-width: 0; }
 .filter-select input, .filter-select select { font-size: 16px; }
 .filter-select .note { margin: 0; }
+.mega-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.mega-toggle button { min-height: 36px; }
+.mega-toggle button[aria-pressed="true"] { background: var(--green); color: #fff; border-color: var(--green); }
+.mega-toggle span { color: var(--green); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.build-summary > .mega-toggle { margin-top: 10px; }
 .combatant-fields { display: grid; gap: 10px; }
 .combatant-fields > .note { margin: 0; }
 .summary-badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 10px; }
