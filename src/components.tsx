@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import {
   abilitiesFor, abilityWeather, actualStats, baseForm, jp, megaFormsFor, megaStoneFor, natures, rosterItemChoices, species, statNames, stats, type Build, type BuildRecord,
   type Conditions, type NatureAdjustment, type NatureSign, type SideState,
@@ -7,10 +7,10 @@ import {
 export const total = (b: Build) => stats.reduce((sum, stat) => sum + b.points[stat], 0);
 export const recordName = (record: BuildRecord) => `${jp(baseForm(record.species))}${record.label ? ` / ${record.label}` : ''}`;
 
-export function Panel({ title, subtitle, children, step }: {
-  title: string; subtitle?: string; children: ReactNode; step?: string;
+export function Panel({ title, subtitle, children, step, id, className }: {
+  title: string; subtitle?: string; children: ReactNode; step?: string; id?: string; className?: string;
 }) {
-  return <section className="panel">
+  return <section id={id} className={className ? `panel ${className}` : 'panel'}>
     <header className="panel-heading">{step && <span className="panel-icon" aria-hidden="true">{step}</span>}
       <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
     </header>
@@ -37,7 +37,50 @@ export function MoveSelect({ label, value, choices, onChange, empty = '覚える
   </Select>;
 }
 
-const normalizeSearch = (text: string) => text.normalize('NFKC').toLowerCase();
+export const normalizeSearch = (text: string) => text.normalize('NFKC').toLowerCase()
+  .replace(/[ァ-ヶ]/g, kana => String.fromCharCode(kana.charCodeAt(0) - 0x60));
+type PickerOption = { id: string; name: string };
+
+function PickerSheet({ label, value, name, placeholder, query, options, onSearch, onSelect }: {
+  label: string; value: string; name: string; placeholder: string; query: string; options: PickerOption[];
+  onSearch: (query: string) => void; onSelect: (id: string) => void;
+}) {
+  const title = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  function select(id: string) {
+    dialog.current?.close();
+    onSelect(id);
+  }
+  return <div className="mobile-picker">
+    <div className="field">
+      <span id={`${title}-label`}>{label}</span>
+      <button type="button" className="picker-trigger" aria-haspopup="dialog" aria-labelledby={`${title}-label ${title}-value`}
+        onClick={() => { dialog.current?.showModal?.(); setOpen(true); }}>
+        <span id={`${title}-value`}>{name}</span><span className="picker-chevron" aria-hidden="true" />
+      </button>
+    </div>
+    <dialog ref={dialog} className="picker-sheet" aria-labelledby={title} onClose={() => setOpen(false)}>
+      <div className="picker-inner">
+        <header><h2 id={title}>{label}</h2><button className="secondary" type="button" onClick={() => dialog.current?.close()}>閉じる</button></header>
+        <label className="field"><span>名前で検索</span>
+          <input type="search" placeholder={placeholder} value={query} autoComplete="off" onChange={event => onSearch(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (options.length === 1) select(options[0].id);
+            }} />
+        </label>
+        <div className="picker-options" aria-label="検索結果">
+          {open && (options.length ? options.map(option => <button type="button" key={option.id}
+            aria-pressed={option.id === value} onClick={() => select(option.id)}>{option.name}</button>)
+            : <p className="note" role="status">一致する候補がありません。</p>)}
+        </div>
+      </div>
+    </dialog>
+  </div>;
+}
+
 const speciesOptions = species.filter(id => !megaStoneFor(id)).map(id => ({ id, name: jp(id),
   searchText: normalizeSearch([id, ...megaFormsFor(id)].map(name => `${jp(name)} ${name}`).join(' ')),
 }))
@@ -50,19 +93,25 @@ export function SpeciesSelect({ label, value, onChange }: {
   const base = baseForm(value);
   const searchText = normalizeSearch(query.trim());
   const filtered = speciesOptions.filter(option => option.searchText.includes(searchText));
+  const sheetOptions = searchText ? filtered : [{ id: base, name: jp(base) }, ...filtered.filter(option => option.id !== base)];
+  function select(name: string) { onChange(name); setQuery(''); }
 
-  return <div className="filter-select">
-    <label className="field"><span>ポケモン名で絞り込む</span>
-      <input type="search" value={query} placeholder="例 フライゴン" autoComplete="off"
-        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
-        onChange={event => setQuery(event.target.value)} />
-    </label>
-    <Select label={label} value={base} onChange={name => { onChange(name); setQuery(''); }}>
-      {!filtered.some(option => option.id === base) && <option value={base}>{jp(base)}</option>}
-      {filtered.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </Select>
-    {!filtered.length && <p className="note" role="status">検索に一致するポケモンがありません。</p>}
-  </div>;
+  return <>
+    <div className="filter-select desktop-picker">
+      <label className="field"><span>ポケモン名で絞り込む</span>
+        <input type="search" value={query} placeholder="例 フライゴン" autoComplete="off"
+          onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+          onChange={event => setQuery(event.target.value)} />
+      </label>
+      <Select label={label} value={base} onChange={select}>
+        {!filtered.some(option => option.id === base) && <option value={base}>{jp(base)}</option>}
+        {filtered.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </Select>
+      {!filtered.length && <p className="note" role="status">検索に一致するポケモンがありません。</p>}
+    </div>
+    <PickerSheet label={label} value={base} name={jp(base)} placeholder="例 フライゴン"
+      query={query} options={sheetOptions} onSearch={setQuery} onSelect={select} />
+  </>;
 }
 
 export function MegaToggle({ value, onChange }: { value: string; onChange: (form: string) => void }) {
@@ -84,20 +133,27 @@ function RosterItemSelect({ speciesName, value, onChange }: {
   const searchText = normalizeSearch(query.trim());
   const { available, featured } = rosterItemChoices(speciesName);
   const choices = searchText ? available.filter(item => normalizeSearch(`${jp(item)} ${item}`).includes(searchText)) : featured;
+  const sheetChoices = searchText ? choices : ['', ...(value && !choices.includes(value) ? [value] : []), ...choices];
+  function select(item: string) { onChange(item); setQuery(''); }
 
-  return <div className="filter-select">
-    <Select label="持ち物" value={value} onChange={item => { onChange(item); setQuery(''); }}>
-      <option value="">持ち物なし</option>
-      {value && !choices.includes(value) && <option value={value}>{jp(value)}</option>}
-      {choices.map(item => <option key={item} value={item}>{jp(item)}</option>)}
-    </Select>
-    <label className="field"><span>持ち物を名前で探す</span>
-      <input type="search" value={query} placeholder="例 オボンのみ" autoComplete="off"
-        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
-        onChange={event => setQuery(event.target.value)} />
-    </label>
-    {searchText && !choices.length && <p className="note" role="status">一致する持ち物がありません。</p>}
-  </div>;
+  return <>
+    <div className="filter-select desktop-picker">
+      <Select label="持ち物" value={value} onChange={select}>
+        <option value="">持ち物なし</option>
+        {value && !choices.includes(value) && <option value={value}>{jp(value)}</option>}
+        {choices.map(item => <option key={item} value={item}>{jp(item)}</option>)}
+      </Select>
+      <label className="field"><span>持ち物を名前で探す</span>
+        <input type="search" value={query} placeholder="例 オボンのみ" autoComplete="off"
+          onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+          onChange={event => setQuery(event.target.value)} />
+      </label>
+      {searchText && !choices.length && <p className="note" role="status">一致する持ち物がありません。</p>}
+    </div>
+    <PickerSheet label="持ち物" value={value} name={value ? jp(value) : '持ち物なし'} placeholder="例 オボンのみ"
+      query={query} options={sheetChoices.map(id => ({ id, name: id ? jp(id) : '持ち物なし' }))}
+      onSearch={setQuery} onSelect={select} />
+  </>;
 }
 
 export function NumberField({ label, value, onChange, min, max, placeholder }: {
@@ -113,7 +169,7 @@ export function AbilitySelect({ name, ability, onChange, unknown = false, disabl
   name: string; ability: string; onChange: (value: string) => void; unknown?: boolean; disabled?: boolean;
 }) {
   return <Select label="特性" value={ability} onChange={onChange} disabled={disabled}>
-    {unknown && <option value="">不明（候補を比較）</option>}
+    {unknown && <option value="">不明（比較）</option>}
     {abilitiesFor(name).map(a => <option key={a} value={a}>{jp(a)}</option>)}
   </Select>;
 }

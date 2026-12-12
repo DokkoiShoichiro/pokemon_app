@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
@@ -8,7 +8,7 @@ import {
 } from './battle.ts';
 import {
   AbilitySelect, BattleConditions, BuildFields, BuildModifiers, BuildPoints, BuildSelect, BuildSpeciesSelect, DamageNature, MegaToggle, MoveSelect,
-  NumberField, Panel, RankSelect, Select, SpeciesSelect, StatStrip, recordName,
+  NumberField, Panel, RankSelect, Select, SpeciesSelect, StatStrip, normalizeSearch, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
 import { learnedAttacks } from './learnsets.ts';
@@ -16,6 +16,7 @@ import ReverseWorker from './reverse.worker.ts?worker';
 import './style.css';
 
 type Tab = 'reverse' | 'forward' | 'roster';
+const mobileLayout = '(max-width: 790px)';
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: 'reverse', label: '被ダメージ逆算', icon: '⌕' },
   { id: 'forward', label: 'ダメージ計算', icon: '↗' },
@@ -73,6 +74,13 @@ function App() {
 
 function Workspace({ signedIn }: { signedIn: boolean }) {
   const [tab, setTab] = useState<Tab>('reverse');
+  const scrollPositions = useRef<Partial<Record<Tab, number>>>({});
+  useLayoutEffect(() => { window.scrollTo(0, scrollPositions.current[tab] ?? 0); }, [tab]);
+  function changeTab(next: Tab) {
+    if (next === tab) return;
+    scrollPositions.current[tab] = window.scrollY;
+    setTab(next);
+  }
   const [guest] = useState(() => signedIn ? null : guestRecords());
   const [records, setRecords] = useState<BuildRecord[]>(() => guest?.records ?? []);
   const [syncError, setSyncError] = useState('');
@@ -105,7 +113,7 @@ function Workspace({ signedIn }: { signedIn: boolean }) {
 
   return <main className="shell">
     <nav className="navigation" aria-label="機能">{tabs.map(t => <button key={t.id} type="button"
-      aria-controls={`${t.id}-view`} aria-current={t.id === tab ? 'page' : undefined} onClick={() => setTab(t.id)}>
+      aria-controls={`${t.id}-view`} aria-current={t.id === tab ? 'page' : undefined} onClick={() => changeTab(t.id)}>
       <b aria-hidden="true">{t.icon}</b>{t.label}
     </button>)}</nav>
     <div className="page-heading">
@@ -157,15 +165,15 @@ function Candidate({ item, stat, move }: { item: ReturnType<typeof summarizeItem
 
 function EmptyResult({ forward = false }: { forward?: boolean }) {
   return <div className="empty-result">
-    <div className="empty-art" aria-hidden="true"><span>⌕</span></div>
-    <strong>{forward ? '攻撃技を選んでください' : '計算結果がここに表示されます'}</strong>
-    {!forward && <p>登録個体と相手の技を選び、実測したHPを入力してください。</p>}
+    {forward ? <strong>攻撃技を選んでください</strong>
+      : <p>攻撃と実測したHPを入力して、候補を絞り込んでください。</p>}
   </div>;
 }
 
 function Reverse({ records }: { records: BuildRecord[] }) {
   const [id, setId] = useState('');
   const [defenseForm, setDefenseForm] = useState<string>();
+  const [showDefenseStats, setShowDefenseStats] = useState(false);
   const defenseRecord = records.find(r => r.id === id) ?? records[0];
   const defender = useMemo(() => defenseRecord && battleForm(defenseRecord, defenseForm), [defenseRecord, defenseForm]);
   const max = defender ? actualStats(defender).hp : undefined;
@@ -200,6 +208,11 @@ function Reverse({ records }: { records: BuildRecord[] }) {
     setError('');
   }, []);
   useEffect(() => { clear(); }, [clear, defenseRecord?.id, defenseRecord?.version]);
+  useEffect(() => {
+    if ((!result && !error) || !matchMedia(mobileLayout).matches) return;
+    const panel = document.getElementById('reverse-result');
+    if (panel?.getClientRects().length) panel.scrollIntoView({ block: 'start' });
+  }, [result, error]);
 
   function changeOpponent(name: string, samePokemon: boolean) {
     clear(); setOpponent(name);
@@ -244,18 +257,24 @@ function Reverse({ records }: { records: BuildRecord[] }) {
 
   return <div className="workbench">
     <form className="stack" onSubmit={submit}>
-      <Panel title="受けたポケモン" subtitle="登録した育成個体から選択" step="↓">
+      <Panel title="受けたポケモン" step="↓">
         <BuildSelect label="自分の育成個体" records={records} build={defenseRecord} onChange={next => {
           clear(); setId(next); setDefenseForm(undefined); setBefore(''); setAfter(''); setLoss('');
         }} />
         {defender && <div className="build-summary">
-          <MegaToggle value={defender.species} onChange={form => { clear(); setDefenseForm(form); }} />
-          <div className="summary-badges"><span>{jp(defender.nature)}</span><span>{jp(defender.ability)}</span>
-            {defender.item && <span>{jp(defender.item)}</span>}</div>
-          <StatStrip build={defender} />
+          <div className="reverse-defender-tools">
+            <MegaToggle value={defender.species} onChange={form => { clear(); setDefenseForm(form); }} />
+            <button type="button" className="secondary reverse-stats-toggle" aria-controls="reverse-defender-stats"
+              aria-expanded={showDefenseStats} onClick={() => setShowDefenseStats(open => !open)}>実数値</button>
+          </div>
+          <div id="reverse-defender-stats" data-expanded={showDefenseStats}>
+            <div className="summary-badges"><span>{jp(defender.nature)}</span><span>{jp(defender.ability)}</span>
+              {defender.item && <span>{jp(defender.item)}</span>}</div>
+            <StatStrip build={defender} />
+          </div>
         </div>}
       </Panel>
-      <Panel title="相手の攻撃" step="↗">
+      <Panel title="相手の攻撃" step="↗" className="attack-panel">
         <div className="form-grid">
           <div className="filter-select">
             <SpeciesSelect label="相手のポケモン・フォルム" value={opponent} onChange={name => changeOpponent(name, false)} />
@@ -265,7 +284,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
           <AbilitySelect name={opponent} ability={ability} unknown onChange={a => { clear(); setAbility(a); }} />
           {stone ? <label className="field"><span>相手の持ち物</span><input readOnly value={jp(stone)} /></label>
             : <Select label="相手の持ち物" value={item} onChange={i => { clear(); setItem(i); }}>
-              <option value="?">不明（火力補正を比較）</option><option value="">持ち物なし</option>
+              <option value="?">不明（倍率比較）</option><option value="">持ち物なし</option>
               {item && item !== '?' && !itemChoices.includes(item) && <option value={item}>{jp(item)}（選択中）</option>}
               {itemChoices.map(i => <option key={i} value={i}>
                 {i === 'Leftovers' ? '持ち物あり（火力補正なし）' : candidateItemLabel(i, move)}
@@ -290,7 +309,7 @@ function Reverse({ records }: { records: BuildRecord[] }) {
         <button className="primary action" type="submit" disabled={busy}>{busy ? '候補を計算中…' : '候補を絞り込む'} <span aria-hidden="true">→</span></button>
       </Panel>
     </form>
-    <Panel title="絞り込み結果" step="⌕">
+    <Panel title="絞り込み結果" step="⌕" id="reverse-result">
       <div aria-live="polite">
         {error ? <p className="alert" role="alert">{error}</p> : busy ? <p className="empty-result">ダメージ乱数を照合しています…</p>
           : !result ? <EmptyResult /> : <>
@@ -416,7 +435,7 @@ function Forward({ records }: { records: BuildRecord[] }) {
   }
   return <div className="workbench forward-workbench">
     <div className="stack">
-      <Panel title="攻撃側" step="↗">
+      <Panel title="攻撃側" step="↗" className="attack-panel">
         <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attackBuild} preview={attacker}
           nature={attackNature} onNatureChange={(stat, sign) => setAttackSigns(old => ({ ...old, [stat]: sign }))}
           rank={attackNature && conditions.attacker.boosts[attackNature.stat]} onRankChange={(stat, rank) => updateRank('attacker', stat, rank)}
@@ -441,7 +460,7 @@ function Forward({ records }: { records: BuildRecord[] }) {
           <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves} onChange={setMove} />
         </CombatantFields>
       </Panel>
-      <Panel title="防御側" step="↓">
+      <Panel title="防御側" step="↓" className="defense-panel">
         <CombatantFields label="受けるポケモン" records={records} record={defenseRecord} build={defenseBuild} preview={defender}
           nature={defenseNature} onNatureChange={(stat, sign) => setDefenseSigns(old => ({ ...old, [stat]: sign }))}
           rank={defenseNature && conditions.defender.boosts[defenseNature.stat]} onRankChange={(stat, rank) => updateRank('defender', stat, rank)}
@@ -463,7 +482,7 @@ function Forward({ records }: { records: BuildRecord[] }) {
           attackerAbilities={[attacker.ability]} defenderAbility={defender.ability} />
       </Panel>
     </div>
-    <Panel title="ダメージ範囲" step="↗">
+    <Panel title="ダメージ範囲" step="↗" className="forward-result">
       <div aria-live="polite">
         {error ? <p className="alert" role="alert">{error}</p> : result && selectedMove
           ? <DamageGraphic result={result} attacker={attacker.species} defender={defender.species} move={selectedMove} />
@@ -522,8 +541,13 @@ function DamageGraphic({ result, attacker, defender, move }: {
         <div className="damage-scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
       </div>
     </div>
-    <details className="roll-details">
-      <summary>ダメージ乱数の内訳</summary>
+    <details className="roll-details" onToggle={event => {
+      const detail = event.currentTarget;
+      if (detail.open && detail.getClientRects().length && matchMedia(mobileLayout).matches) {
+        detail.closest('.forward-result')?.scrollIntoView({ block: 'start' });
+      }
+    }}>
+      <summary>実数値・乱数の内訳</summary>
       <div className="chart">{result.rolls.map((roll, i) => <div key={i}>
         <span>{roll}</span><i style={{ height: `${Math.max(3, roll / Math.max(1, max) * 75)}px` }} />
       </div>)}</div>
@@ -542,6 +566,14 @@ function Roster({ records, update, signedIn }: {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mobileView, setMobileView] = useState<'list' | 'editor' | 'paused'>('list');
+  const [query, setQuery] = useState('');
+  const search = normalizeSearch(query.trim());
+  const visibleRecords = records.filter(record => normalizeSearch(`${recordName(record)} ${record.species}`).includes(search));
+  function showRoster(view: typeof mobileView) {
+    setMobileView(view);
+    if (matchMedia(mobileLayout).matches) window.scrollTo(0, 0);
+  }
   function edit(record?: BuildRecord, copy = false) {
     setOriginal(copy ? undefined : record);
     const base = record && battleForm(record, baseForm(record.species));
@@ -553,6 +585,7 @@ function Roster({ records, update, signedIn }: {
     setConfirmDelete(false);
     setError('');
     setNotice('');
+    showRoster('editor');
   }
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -588,18 +621,26 @@ function Roster({ records, update, signedIn }: {
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   }
-  return <div className="workbench roster">
-    <Panel title="登録済み個体" step="▤">
-      <button type="button" className="secondary" disabled={busy} onClick={() => edit()}>＋ 新規登録</button>
-      {records.length ? <div className="record-list">{records.map(r => <div className="record" key={r.id}>
+  return <div className={`workbench roster${mobileView === 'editor' ? ' roster-editing' : ''}`}>
+    <Panel title="登録済み個体" step="▤" className="roster-list">
+      <div className="roster-tools">
+        <button type="button" className="primary" disabled={busy} onClick={() => edit()}>＋ 新規登録</button>
+        {mobileView === 'paused' && <button type="button" className="secondary mobile-roster-action"
+          onClick={() => showRoster('editor')}>編集に戻る</button>}
+      </div>
+      {(records.length > 6 || query) && <label className="field roster-search"><span>個体を検索</span>
+        <input type="search" placeholder="ポケモン名・育成メモ" value={query} onChange={event => setQuery(event.target.value)} />
+      </label>}
+      {visibleRecords.length ? <div className="record-list">{visibleRecords.map(r => <div className="record" key={r.id}>
         <button type="button" disabled={busy} className={r.id === original?.id ? 'selected' : ''} onClick={() => edit(r)}>
           <strong>{recordName(r)}</strong><small>{jp(r.nature)} · {jp(r.ability)}{r.item ? ` · ${jp(r.item)}` : ''}</small>
         </button>
         <button type="button" disabled={busy} className="secondary" onClick={() => edit(r, true)}>複製</button>
-      </div>)}</div> : <p className="note">育成個体がありません。</p>}
+      </div>)}</div> : <p className="note">{records.length ? '一致する個体がありません。' : '育成個体がありません。'}</p>}
       {!signedIn && <p className="note">このブラウザの保存データです。ログイン後はアカウントの個体一覧に切り替わります。</p>}
     </Panel>
-    <Panel title={original ? '育成個体を編集' : '育成個体を登録'} step="＋">
+    <Panel title={original ? '育成個体を編集' : '育成個体を登録'} step="＋" className="roster-editor">
+      <button type="button" className="secondary mobile-roster-action roster-back" onClick={() => showRoster('paused')}>← 個体一覧へ</button>
       <form onSubmit={save}>
         <fieldset disabled={busy} className="editor-fields">
           <BuildFields build={draft} preview={preview} onChange={next => {
