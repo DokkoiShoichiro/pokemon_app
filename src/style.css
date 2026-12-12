@@ -77,6 +77,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .filter-select { display: grid; gap: 8px; min-width: 0; }
 .filter-select input, .filter-select select { font-size: 16px; }
 .filter-select .note { margin: 0; }
+.combatant-fields { display: grid; gap: 10px; }
+.combatant-fields > .note { margin: 0; }
 .summary-badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 10px; }
 .summary-badges span { background: #edf3ea; padding: 3px 7px; border-radius: 5px; color: var(--green); font-size: 11px; }
 .stat-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: #f4f7f1; border: 1px solid #e9eee6; border-radius: 8px; }
@@ -85,6 +87,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .stat-strip strong { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
 .stat-strip span, .stat-strip small { font-size: 10px; color: var(--muted); }
 .conditions { margin-top: 12px; border-top: 1px solid var(--line); }
+.combatant-fields .build-settings { margin-top: 0; }
 summary { cursor: pointer; }
 .conditions summary { padding: 12px 0 1px; font-size: 13px; font-weight: 700; color: var(--green); }
 .conditions summary span { margin-left: 7px; font-weight: 400; color: var(--muted); font-size: 11px; }
@@ -191,4 +194,5 @@ footer span:first-child { font-weight: 700; }
   .panel { padding: 13px; }
   .form-grid { gap: 8px; }
   .point-grid { grid-template-columns: repeat(3, 1fr); }
+  .combatant-fields .field input, .combatant-fields .field select { font-size: 16px; }
 }

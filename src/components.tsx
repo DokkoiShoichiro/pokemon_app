@@ -119,28 +119,47 @@ export function StatStrip({ build }: { build: Build }) {
   </div>)}</div>;
 }
 
-export function BuildFields({ build, onChange }: { build: Build; onChange: (value: Build) => void }) {
-  const update = (patch: Partial<Build>) => onChange({ ...build, ...patch });
+type BuildFieldsProps = { build: Build; onChange: (value: Build) => void };
+
+export function BuildSpeciesSelect({ build, onChange }: BuildFieldsProps) {
+  return <SpeciesSelect label="ポケモン・フォルム" value={build.species}
+    onChange={name => onChange({
+      ...build,
+      species: name,
+      ability: abilitiesFor(name)[0] ?? '',
+      item: rosterItemChoices(name).available.includes(build.item) ? build.item : '',
+    })} />;
+}
+
+export function BuildModifiers({ build, onChange }: BuildFieldsProps) {
   return <>
-    <div className="form-grid">
-      <SpeciesSelect label="ポケモン・フォルム" value={build.species}
-        onChange={name => update({
-          species: name,
-          ability: abilitiesFor(name)[0] ?? '',
-          item: rosterItemChoices(name).available.includes(build.item) ? build.item : '',
-        })} />
-      <label className="field"><span>育成メモ</span><input value={build.label} maxLength={60}
-        placeholder="例 物理アタッカー" onChange={e => update({ label: e.target.value })} /></label>
-      <Select label="性格" value={build.nature} onChange={nature => update({ nature })}>
-        {natures.map(n => <option key={n} value={n}>{jp(n)}</option>)}
-      </Select>
-      <AbilitySelect name={build.species} ability={build.ability} onChange={ability => update({ ability })} />
-      <RosterItemSelect key={build.species} speciesName={build.species} value={build.item} onChange={item => update({ item })} />
-    </div>
+    <Select label="性格" value={build.nature} onChange={nature => onChange({ ...build, nature })}>
+      {natures.map(n => <option key={n} value={n}>{jp(n)}</option>)}
+    </Select>
+    <AbilitySelect name={build.species} ability={build.ability} onChange={ability => onChange({ ...build, ability })} />
+    <RosterItemSelect key={build.species} speciesName={build.species} value={build.item}
+      onChange={item => onChange({ ...build, item })} />
+  </>;
+}
+
+export function BuildPoints({ build, onChange }: BuildFieldsProps) {
+  return <>
     <div className="section-label"><h3>能力ポイント</h3><span className={total(build) > 66 ? 'error-text' : ''}>{total(build)} / 66</span></div>
     <div className="point-grid">{stats.map(stat => <NumberField key={stat} label={statNames[stat]} value={build.points[stat]}
-      min={0} max={32} onChange={v => update({ points: { ...build.points, [stat]: Number(v) } })} />)}</div>
+      min={0} max={32} onChange={v => onChange({ ...build, points: { ...build.points, [stat]: Number(v) } })} />)}</div>
     <StatStrip build={build} />
+  </>;
+}
+
+export function BuildFields({ build, onChange }: BuildFieldsProps) {
+  return <>
+    <div className="form-grid">
+      <BuildSpeciesSelect build={build} onChange={onChange} />
+      <label className="field"><span>育成メモ</span><input value={build.label} maxLength={60}
+        placeholder="例 物理アタッカー" onChange={e => onChange({ ...build, label: e.target.value })} /></label>
+      <BuildModifiers build={build} onChange={onChange} />
+    </div>
+    <BuildPoints build={build} onChange={onChange} />
   </>;
 }
 

@@ -6,7 +6,8 @@ import {
   summarizeItems, validateBuild, type Build, type BuildRecord,
 } from './battle.ts';
 import {
-  AbilitySelect, BattleConditions, BuildFields, BuildSelect, MoveSelect, NumberField, Panel, Select, SpeciesSelect, StatStrip, recordName,
+  AbilitySelect, BattleConditions, BuildFields, BuildModifiers, BuildPoints, BuildSelect, BuildSpeciesSelect, MoveSelect,
+  NumberField, Panel, Select, SpeciesSelect, StatStrip, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
 import { learnedAttacks } from './learnsets.ts';
@@ -97,7 +98,7 @@ function Workspace({ signedIn }: { signedIn: boolean }) {
 
   const heading = {
     reverse: ['被ダメージ逆算', '実際に受けたダメージから、相手の育成と持ち物の候補を絞り込みます。'],
-    forward: ['ダメージ計算', '育成個体と対戦条件を選び、攻撃のダメージ範囲を確認します。'],
+    forward: ['ダメージ計算', '攻撃側と防御側を指定して、ダメージ範囲を確認します。'],
     roster: ['育成個体', '配分ごとに個体を保存して、逆算とダメージ計算に呼び出せます。'],
   }[tab];
 
@@ -291,54 +292,92 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   </div>;
 }
 
+function CombatantFields({ label, records, record, build, onSelect, onChange }: {
+  label: string; records: BuildRecord[]; record?: BuildRecord; build: Build;
+  onSelect: (record?: BuildRecord) => void; onChange: (build: Build) => void;
+}) {
+  return <div className="combatant-fields">
+    {records.length > 0 && <Select label={label} value={record?.id ?? ''}
+      onChange={id => onSelect(records.find(candidate => candidate.id === id))}>
+      <option value="">ポケモンを直接選ぶ</option>
+      <optgroup label="登録済み個体">
+        {records.map(candidate => <option key={candidate.id} value={candidate.id}>{recordName(candidate)}</option>)}
+      </optgroup>
+    </Select>}
+    {record ? <p className="note">特性　{jp(record.ability)}</p> : <>
+      <BuildSpeciesSelect build={build} onChange={onChange} />
+      <details className="conditions build-settings">
+        <summary>性格・特性・持ち物・能力ポイント</summary>
+        <div className="form-grid conditions-body"><BuildModifiers build={build} onChange={onChange} /></div>
+        <BuildPoints build={build} onChange={onChange} />
+      </details>
+    </>}
+  </div>;
+}
+
 function Forward({ records }: { records: BuildRecord[] }) {
-  const [attackId, setAttackId] = useState('');
-  const [defenseId, setDefenseId] = useState('');
+  const [attackId, setAttackId] = useState<string>();
+  const [defenseId, setDefenseId] = useState<string>();
+  const [attackDraft, setAttackDraft] = useState(newBuild);
+  const [defenseDraft, setDefenseDraft] = useState(() => newBuild('Tyranitar'));
   const [move, setMove] = useState('Earthquake');
   const [conditions, setConditions] = useState(defaultConditions);
   const [result, setResult] = useState<ReturnType<typeof damageRolls>>();
   const [error, setError] = useState('');
-  const attacker = records.find(r => r.id === attackId) ?? records[0];
-  const defender = records.find(r => r.id === defenseId) ?? records[1] ?? records[0];
-  const learnedMoves = learnedAttacks(attacker?.species);
+  const attackRecord = attackId === undefined ? records[0] : records.find(r => r.id === attackId);
+  const defenseRecord = defenseId === undefined ? records[1] ?? records[0] : records.find(r => r.id === defenseId);
+  const attacker = attackRecord ?? attackDraft;
+  const defender = defenseRecord ?? defenseDraft;
+  const learnedMoves = learnedAttacks(attacker.species);
   const selectedMove = learnedMoves.includes(move) ? move : '';
   function reset() { setResult(undefined); setError(''); }
+  function updateCombatant(side: 'attacker' | 'defender', next: Build, clearHp: boolean) {
+    reset();
+    if (side === 'attacker' && move && !learnedAttacks(next.species).includes(move)) setMove('');
+    setConditions(c => clearHp || (c[side].hp ?? 0) > actualStats(next).hp
+      ? { ...c, [side]: { ...c[side], hp: undefined } } : c);
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     reset();
     try {
-      if (!attacker || !defender) throw new Error('攻撃側と防御側の育成個体を登録してください。');
       if (!selectedMove) throw new Error('攻撃側が覚える攻撃技を選んでください。');
       setResult(damageRolls(attacker, defender, selectedMove, conditions));
     } catch (err) { setError(message(err)); }
   }
   return <div className="workbench">
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" onSubmit={submit} noValidate>
       <Panel title="攻撃側" step="↗">
-        <div className="form-grid">
-          <BuildSelect label="攻撃する育成個体" records={records} build={attacker} onChange={id => {
-            reset(); setAttackId(id); setConditions(c => ({ ...c, attacker: { ...c.attacker, hp: undefined } }));
-            if (!learnedAttacks(records.find(r => r.id === id)?.species).includes(selectedMove)) setMove('');
-          }} />
+        <div className="combatant-fields">
+          <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attacker}
+            onSelect={record => {
+              setAttackId(record?.id ?? '');
+              updateCombatant('attacker', record ?? attackDraft, true);
+            }} onChange={next => {
+              setAttackId(''); setAttackDraft(next);
+              updateCombatant('attacker', next, next.species !== attacker.species);
+            }} />
           <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves}
-            empty={attacker ? undefined : '攻撃側を選んでください'}
             onChange={name => { reset(); setMove(name); }} />
         </div>
-        {attacker && <p className="note">特性　{jp(attacker.ability)}</p>}
       </Panel>
       <Panel title="防御側" step="↓">
-        <BuildSelect label="受ける育成個体" records={records} build={defender} onChange={id => {
-          reset(); setDefenseId(id); setConditions(c => ({ ...c, defender: { ...c.defender, hp: undefined } }));
-        }} />
-        {defender && <p className="note">特性　{jp(defender.ability)}</p>}
+        <CombatantFields label="受けるポケモン" records={records} record={defenseRecord} build={defender}
+          onSelect={record => {
+            setDefenseId(record?.id ?? '');
+            updateCombatant('defender', record ?? defenseDraft, true);
+          }} onChange={next => {
+            setDefenseId(''); setDefenseDraft(next);
+            updateCombatant('defender', next, next.species !== defender.species);
+          }} />
         <BattleConditions value={conditions} onChange={c => { reset(); setConditions(c); }} reverse={false}
-          attackerMax={attacker && actualStats(attacker).hp} defenderMax={defender && actualStats(defender).hp} />
+          attackerMax={actualStats(attacker).hp} defenderMax={actualStats(defender).hp} />
         <button className="primary action" type="submit">ダメージを計算 <span aria-hidden="true">→</span></button>
       </Panel>
     </form>
     <Panel title="ダメージ範囲" step="↗">
       <div aria-live="polite">
-        {error ? <p className="alert" role="alert">{error}</p> : result && attacker && defender && selectedMove
+        {error ? <p className="alert" role="alert">{error}</p> : result && selectedMove
           ? <DamageGraphic result={result} attacker={attacker.species} defender={defender.species} move={selectedMove} />
           : <EmptyResult forward />}
       </div>
