@@ -160,12 +160,14 @@ export function BuildModifiers({ build, onChange, preview, onMegaAbilityChange }
   </>;
 }
 
-export function BuildPoints({ build, onChange, preview, nature }: BuildFieldsProps & { preview?: Build; nature?: NatureAdjustment }) {
+export function BuildPoints({ build, onChange, preview, nature, showStats = true }: BuildFieldsProps & {
+  preview?: Build; nature?: NatureAdjustment; showStats?: boolean;
+}) {
   return <>
     <div className="section-label"><h3>能力ポイント</h3><span className={total(build) > 66 ? 'error-text' : ''}>{total(build)} / 66</span></div>
     <div className="point-grid">{stats.map(stat => <NumberField key={stat} label={statNames[stat]} value={build.points[stat]}
       min={0} max={32} onChange={v => onChange({ ...build, points: { ...build.points, [stat]: Number(v) } })} />)}</div>
-    <StatStrip build={preview ?? build} nature={nature} />
+    {showStats && <StatStrip build={preview ?? build} nature={nature} />}
   </>;
 }
 

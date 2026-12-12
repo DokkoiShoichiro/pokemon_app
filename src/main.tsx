@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
   abilitiesFor, actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, damageStatsFor, defaultConditions, jp,
-  megaStoneFor, natureSign, newBuild, reverseDamage, reverseItemChoices, statNames,
+  megaStoneFor, natureSign, newBuild, reverseDamage, reverseItemChoices, statNames, stats,
   summarizeItems, validateBuild, type Build, type BuildRecord, type DamageStat, type NatureAdjustment, type NatureSign,
 } from './battle.ts';
 import {
@@ -324,7 +324,17 @@ function CombatantFields({ label, records, record, build, preview, nature, child
     <MegaToggle value={preview.species} onChange={onMegaChange} />
     {children}
     {nature && <DamageNature value={nature} onChange={record ? undefined : sign => onNatureChange(nature.stat, sign)} />}
-    {record ? <p className="note">特性　{jp(preview.ability)}{preview.item && ` · ${jp(preview.item)}`}</p> : <>
+    {record ? <>
+      <p className="note">特性　{jp(preview.ability)}{preview.item && ` · ${jp(preview.item)}`}</p>
+      <StatStrip build={preview} />
+      <details className="conditions build-settings" key={record.id}>
+        <summary>能力ポイントを一時変更{build.points !== record.points && <span>一時変更中</span>}</summary>
+        <p className="note">変更はこの計算に適用されます。</p>
+        <BuildPoints build={build} onChange={onChange} showStats={false} />
+        {build.points !== record.points && <button type="button" className="secondary reset-points"
+          onClick={() => onChange({ ...build, points: record.points })}>登録した配分に戻す</button>}
+      </details>
+    </> : <>
       <details className="conditions build-settings">
         <summary>特性・持ち物・能力ポイント</summary>
         <div className="form-grid conditions-body">
@@ -338,6 +348,11 @@ function CombatantFields({ label, records, record, build, preview, nature, child
 
 type MegaChoice = { form: string; ability?: string };
 type NatureSigns = Partial<Record<DamageStat, NatureSign>>;
+type TemporaryPoints = Pick<BuildRecord, 'id' | 'points'>;
+
+function changedPoints(record: BuildRecord, points: Build['points']): TemporaryPoints | undefined {
+  return stats.some(stat => points[stat] !== record.points[stat]) ? { id: record.id, points } : undefined;
+}
 
 function chosenBuild(build: Build, mega: MegaChoice | undefined) {
   const active = battleForm(build, mega?.form);
@@ -350,6 +365,8 @@ function Forward({ records }: { records: BuildRecord[] }) {
   const [defenseId, setDefenseId] = useState<string>();
   const [attackDraft, setAttackDraft] = useState(newBuild);
   const [defenseDraft, setDefenseDraft] = useState(() => newBuild('Tyranitar'));
+  const [attackPoints, setAttackPoints] = useState<TemporaryPoints>();
+  const [defensePoints, setDefensePoints] = useState<TemporaryPoints>();
   const [attackMega, setAttackMega] = useState<MegaChoice>();
   const [defenseMega, setDefenseMega] = useState<MegaChoice>();
   const [attackSigns, setAttackSigns] = useState<NatureSigns>({});
@@ -358,8 +375,10 @@ function Forward({ records }: { records: BuildRecord[] }) {
   const [conditions, setConditions] = useState(defaultConditions);
   const attackRecord = attackId === undefined ? records[0] : records.find(r => r.id === attackId);
   const defenseRecord = defenseId === undefined ? records[1] ?? records[0] : records.find(r => r.id === defenseId);
-  const attackBuild = attackRecord ?? attackDraft;
-  const defenseBuild = defenseRecord ?? defenseDraft;
+  const attackBuild = attackRecord && attackPoints?.id === attackRecord.id
+    ? { ...attackRecord, points: attackPoints.points } : attackRecord ?? attackDraft;
+  const defenseBuild = defenseRecord && defensePoints?.id === defenseRecord.id
+    ? { ...defenseRecord, points: defensePoints.points } : defenseRecord ?? defenseDraft;
   const attacker = chosenBuild(attackBuild, attackMega);
   const defender = chosenBuild(defenseBuild, defenseMega);
   const learnedMoves = learnedAttacks(attacker.species);
@@ -394,9 +413,14 @@ function Forward({ records }: { records: BuildRecord[] }) {
         <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attackBuild} preview={attacker}
           nature={attackNature} onNatureChange={(stat, sign) => setAttackSigns(old => ({ ...old, [stat]: sign }))}
           onSelect={record => {
-            setAttackId(record?.id ?? ''); setAttackMega(undefined);
+            setAttackId(record?.id ?? ''); setAttackMega(undefined); setAttackPoints(undefined);
             updateCombatant('attacker', battleForm(record ?? attackDraft), true);
           }} onChange={next => {
+            if (attackRecord) {
+              setAttackPoints(changedPoints(attackRecord, next.points));
+              updateCombatant('attacker', chosenBuild(next, attackMega), false);
+              return;
+            }
             const speciesChanged = next.species !== attackBuild.species;
             setAttackId(''); setAttackDraft(next);
             if (speciesChanged) setAttackMega(undefined);
@@ -412,9 +436,14 @@ function Forward({ records }: { records: BuildRecord[] }) {
         <CombatantFields label="受けるポケモン" records={records} record={defenseRecord} build={defenseBuild} preview={defender}
           nature={defenseNature} onNatureChange={(stat, sign) => setDefenseSigns(old => ({ ...old, [stat]: sign }))}
           onSelect={record => {
-            setDefenseId(record?.id ?? ''); setDefenseMega(undefined);
+            setDefenseId(record?.id ?? ''); setDefenseMega(undefined); setDefensePoints(undefined);
             updateCombatant('defender', battleForm(record ?? defenseDraft), true);
           }} onChange={next => {
+            if (defenseRecord) {
+              setDefensePoints(changedPoints(defenseRecord, next.points));
+              updateCombatant('defender', chosenBuild(next, defenseMega), false);
+              return;
+            }
             const speciesChanged = next.species !== defenseBuild.species;
             setDefenseId(''); setDefenseDraft(next);
             if (speciesChanged) setDefenseMega(undefined);
