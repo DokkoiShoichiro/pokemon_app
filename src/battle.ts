@@ -7,6 +7,9 @@ import speciesAbilities from './species-abilities.json' with { type: 'json' };
 export const stats = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
 export const statNames = { hp: 'HP', atk: '攻撃', def: '防御', spa: '特攻', spd: '特防', spe: '素早さ' };
 export type Points = Record<StatID, number>;
+export type DamageStat = 'atk' | 'spa' | 'def' | 'spd';
+export type NatureSign = '+' | '0' | '-';
+export type NatureAdjustment = { stat: DamageStat; sign: NatureSign };
 export type Build = { label: string; species: string; nature: string; ability: string; item: string; points: Points };
 export type BuildRecord = Build & { id: string; version: number };
 export type SideState = {
@@ -106,20 +109,53 @@ export function validateBuild(build: Build) {
   return '';
 }
 
-function pokemon(build: Build, side?: SideState) {
+export function natureSign(name: string, stat: DamageStat): NatureSign {
+  const nature = champions.natures.get(toID(name));
+  if (nature?.plus === stat && nature.minus !== stat) return '+';
+  if (nature?.minus === stat && nature.plus !== stat) return '-';
+  return '0';
+}
+
+function pokemon(build: Build, side?: SideState, adjustment?: NatureAdjustment) {
   const options = {
     nature: build.nature, evs: build.points, ability: build.ability, item: build.item || undefined,
     status: side?.status || undefined, abilityOn: side?.abilityOn, boosts: side?.boosts,
   };
-  const full = new Pokemon(champions, build.species, options);
+  // A calculator sign affects only the selected stat. The calculator clones Pokémon using their own generation.
+  const gen = adjustment ? {
+    ...champions,
+    natures: {
+      get(id: Parameters<typeof champions.natures.get>[0]) {
+        const nature = champions.natures.get(id);
+        return nature && {
+          ...nature,
+          plus: adjustment.sign === '+' ? adjustment.stat : undefined,
+          minus: adjustment.sign === '-' ? adjustment.stat : undefined,
+        };
+      },
+      [Symbol.iterator]: () => champions.natures[Symbol.iterator](),
+    },
+  } : champions;
+  const full = new Pokemon(gen, build.species, options);
   if (side?.hp !== undefined && (!Number.isInteger(side.hp) || side.hp < 1 || side.hp > full.maxHP())) {
     throw new Error(`現在HPは1〜${full.maxHP()}で入力してください。`);
   }
   const hp = side?.hp ?? (side?.hpCondition && Math.floor(full.maxHP() / (side.hpCondition === 'half' ? 2 : 3)));
-  return hp === undefined ? full : new Pokemon(champions, build.species, { ...options, curHP: Math.max(1, hp) });
+  return hp === undefined ? full : new Pokemon(gen, build.species, { ...options, curHP: Math.max(1, hp) });
 }
 
-export const actualStats = (build: Build) => pokemon(build).rawStats;
+export const actualStats = (build: Build, adjustment?: NatureAdjustment) => pokemon(build, undefined, adjustment).rawStats;
+
+function moveStats(move: Partial<Pick<Move, 'category' | 'overrideDefensiveStat'>>) {
+  const attacker = move.category === 'Physical' ? 'atk' : 'spa';
+  const defender = move.overrideDefensiveStat === 'def' || attacker === 'atk' ? 'def' : 'spd';
+  return { attacker, defender } as const;
+}
+
+export function damageStatsFor(name: string) {
+  const move = champions.moves.get(toID(name));
+  return move?.category && move.category !== 'Status' ? moveStats(move) : undefined;
+}
 
 const unsupportedMoves = new Set([
   'Beat Up', 'Bide', 'Counter', 'Comeuppance', 'Dragon Rage', 'Endeavor', 'Final Gambit', 'Fissure',
@@ -166,19 +202,21 @@ function buildError(build: Build) {
   return validateBuild(build);
 }
 
-export function damageRolls(attacker: Build, defender: Build, name: string, conditions: Conditions) {
+type DamageNatures = { attacker?: NatureAdjustment; defender?: NatureAdjustment };
+
+export function damageRolls(attacker: Build, defender: Build, name: string, conditions: Conditions, natures?: DamageNatures) {
   const error = moveError(name) || buildError(attacker) || buildError(defender);
   if (error) throw new Error(error);
-  return runDamage(attacker, defender, name, conditions);
+  return runDamage(attacker, defender, name, conditions, natures);
 }
 
-function runDamage(attacker: Build, defender: Build, name: string, c: Conditions) {
+function runDamage(attacker: Build, defender: Build, name: string, c: Conditions, natures?: DamageNatures) {
   const field = new Field({
     gameType: 'Singles', weather: c.weather, terrain: c.terrain,
     defenderSide: { isReflect: c.reflect, isLightScreen: c.lightScreen, isAuroraVeil: c.auroraVeil },
   });
-  const theDefender = pokemon(defender, c.defender);
-  const theAttacker = pokemon(attacker, c.attacker);
+  const theDefender = pokemon(defender, c.defender, natures?.defender);
+  const theAttacker = pokemon(attacker, c.attacker, natures?.attacker);
   const result = calculate(champions, theAttacker, theDefender, makeMove(name, attacker, c.critical), field);
   const raw = typeof result.damage === 'number' ? [result.damage] : result.damage;
   if (raw.some(value => typeof value !== 'number')) throw new Error('この組み合わせでは1回分のダメージを計算できません。');
@@ -187,8 +225,7 @@ function runDamage(attacker: Build, defender: Build, name: string, c: Conditions
   const survives = result.defender.hasItem('Focus Sash') ||
     (result.defender.hasAbility('Sturdy') && !result.attacker.hasAbility('Mold Breaker'));
   const losses = rolls.map(roll => Math.min(roll, theDefender.curHP() - (full && survives ? 1 : 0)));
-  const attackStat = result.move.category === 'Physical' ? 'atk' : 'spa';
-  const defenseStat = result.move.overrideDefensiveStat === 'def' || attackStat === 'atk' ? 'def' : 'spd';
+  const { attacker: attackStat, defender: defenseStat } = moveStats(result.move);
   return {
     rolls, losses, maxHP: theDefender.maxHP(),
     appliedItem: result.rawDesc.attackerItem,

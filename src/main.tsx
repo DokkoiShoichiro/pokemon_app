@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
-  abilitiesFor, actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, defaultConditions, jp, megaStoneFor,
-  newBuild, reverseDamage, reverseItemChoices, statNames,
-  summarizeItems, validateBuild, type Build, type BuildRecord,
+  abilitiesFor, actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, damageStatsFor, defaultConditions, jp,
+  megaStoneFor, natureSign, newBuild, reverseDamage, reverseItemChoices, statNames,
+  summarizeItems, validateBuild, type Build, type BuildRecord, type DamageStat, type NatureAdjustment, type NatureSign,
 } from './battle.ts';
 import {
-  AbilitySelect, BattleConditions, BuildFields, BuildModifiers, BuildPoints, BuildSelect, BuildSpeciesSelect, MegaToggle, MoveSelect,
+  AbilitySelect, BattleConditions, BuildFields, BuildModifiers, BuildPoints, BuildSelect, BuildSpeciesSelect, DamageNature, MegaToggle, MoveSelect,
   NumberField, Panel, Select, SpeciesSelect, StatStrip, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
@@ -304,10 +304,13 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   </div>;
 }
 
-function CombatantFields({ label, records, record, build, preview, onSelect, onChange, onMegaChange, onMegaAbilityChange }: {
+function CombatantFields({ label, records, record, build, preview, nature, children, onSelect, onChange, onMegaChange,
+  onMegaAbilityChange, onNatureChange }: {
   label: string; records: BuildRecord[]; record?: BuildRecord; build: Build; preview: Build;
+  nature?: NatureAdjustment; children?: ReactNode;
   onSelect: (record?: BuildRecord) => void; onChange: (build: Build) => void;
   onMegaChange: (form: string) => void; onMegaAbilityChange: (ability: string) => void;
+  onNatureChange: (stat: DamageStat, sign: NatureSign) => void;
 }) {
   return <div className="combatant-fields">
     {records.length > 0 && <Select label={label} value={record?.id ?? ''}
@@ -319,19 +322,22 @@ function CombatantFields({ label, records, record, build, preview, onSelect, onC
     </Select>}
     {!record && <BuildSpeciesSelect build={build} onChange={onChange} />}
     <MegaToggle value={preview.species} onChange={onMegaChange} />
+    {children}
+    {nature && <DamageNature value={nature} onChange={record ? undefined : sign => onNatureChange(nature.stat, sign)} />}
     {record ? <p className="note">特性　{jp(preview.ability)}{preview.item && ` · ${jp(preview.item)}`}</p> : <>
       <details className="conditions build-settings">
-        <summary>性格・特性・持ち物・能力ポイント</summary>
+        <summary>特性・持ち物・能力ポイント</summary>
         <div className="form-grid conditions-body">
           <BuildModifiers build={build} preview={preview} onChange={onChange} onMegaAbilityChange={onMegaAbilityChange} />
         </div>
-        <BuildPoints build={build} preview={preview} onChange={onChange} />
+        <BuildPoints build={build} preview={preview} nature={nature} onChange={onChange} />
       </details>
     </>}
   </div>;
 }
 
 type MegaChoice = { form: string; ability?: string };
+type NatureSigns = Partial<Record<DamageStat, NatureSign>>;
 
 function chosenBuild(build: Build, mega: MegaChoice | undefined) {
   const active = battleForm(build, mega?.form);
@@ -346,6 +352,8 @@ function Forward({ records }: { records: BuildRecord[] }) {
   const [defenseDraft, setDefenseDraft] = useState(() => newBuild('Tyranitar'));
   const [attackMega, setAttackMega] = useState<MegaChoice>();
   const [defenseMega, setDefenseMega] = useState<MegaChoice>();
+  const [attackSigns, setAttackSigns] = useState<NatureSigns>({});
+  const [defenseSigns, setDefenseSigns] = useState<NatureSigns>({});
   const [move, setMove] = useState('Earthquake');
   const [conditions, setConditions] = useState(defaultConditions);
   const [result, setResult] = useState<ReturnType<typeof damageRolls>>();
@@ -358,6 +366,15 @@ function Forward({ records }: { records: BuildRecord[] }) {
   const defender = chosenBuild(defenseBuild, defenseMega);
   const learnedMoves = learnedAttacks(attacker.species);
   const selectedMove = learnedMoves.includes(move) ? move : '';
+  const damageStats = damageStatsFor(selectedMove);
+  const attackNature = damageStats && {
+    stat: damageStats.attacker,
+    sign: attackRecord ? natureSign(attackRecord.nature, damageStats.attacker) : attackSigns[damageStats.attacker] ?? '0',
+  };
+  const defenseNature = damageStats && {
+    stat: damageStats.defender,
+    sign: defenseRecord ? natureSign(defenseRecord.nature, damageStats.defender) : defenseSigns[damageStats.defender] ?? '0',
+  };
   function reset() { setResult(undefined); setError(''); }
   function updateCombatant(side: 'attacker' | 'defender', next: Build, clearHp: boolean) {
     reset();
@@ -370,14 +387,17 @@ function Forward({ records }: { records: BuildRecord[] }) {
     reset();
     try {
       if (!selectedMove) throw new Error('攻撃側が覚える攻撃技を選んでください。');
-      setResult(damageRolls(attacker, defender, selectedMove, conditions));
+      setResult(damageRolls(attacker, defender, selectedMove, conditions, {
+        attacker: attackRecord ? undefined : attackNature,
+        defender: defenseRecord ? undefined : defenseNature,
+      }));
     } catch (err) { setError(message(err)); }
   }
   return <div className="workbench">
     <form className="stack" onSubmit={submit} noValidate>
       <Panel title="攻撃側" step="↗">
-        <div className="combatant-fields">
           <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attackBuild} preview={attacker}
+            nature={attackNature} onNatureChange={(stat, sign) => { reset(); setAttackSigns(old => ({ ...old, [stat]: sign })); }}
             onSelect={record => {
               setAttackId(record?.id ?? ''); setAttackMega(undefined);
               updateCombatant('attacker', battleForm(record ?? attackDraft), true);
@@ -391,13 +411,14 @@ function Forward({ records }: { records: BuildRecord[] }) {
               updateCombatant('attacker', battleForm(attackBuild, form), false);
             }} onMegaAbilityChange={ability => {
               setAttackMega({ form: attacker.species, ability }); reset();
-            }} />
-          <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves}
-            onChange={name => { reset(); setMove(name); }} />
-        </div>
+            }}>
+            <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves}
+              onChange={name => { reset(); setMove(name); }} />
+          </CombatantFields>
       </Panel>
       <Panel title="防御側" step="↓">
         <CombatantFields label="受けるポケモン" records={records} record={defenseRecord} build={defenseBuild} preview={defender}
+          nature={defenseNature} onNatureChange={(stat, sign) => { reset(); setDefenseSigns(old => ({ ...old, [stat]: sign })); }}
           onSelect={record => {
             setDefenseId(record?.id ?? ''); setDefenseMega(undefined);
             updateCombatant('defender', battleForm(record ?? defenseDraft), true);
@@ -412,8 +433,10 @@ function Forward({ records }: { records: BuildRecord[] }) {
           }} onMegaAbilityChange={ability => {
             setDefenseMega({ form: defender.species, ability }); reset();
           }} />
+      </Panel>
+      <Panel title="対戦条件">
         <BattleConditions value={conditions} onChange={c => { reset(); setConditions(c); }} reverse={false}
-          attackerMax={actualStats(attacker).hp} defenderMax={actualStats(defender).hp} />
+          attackerMax={actualStats(attacker).hp} defenderMax={actualStats(defender).hp} damageStats={damageStats} />
         <button className="primary action" type="submit">ダメージを計算 <span aria-hidden="true">→</span></button>
       </Panel>
     </form>

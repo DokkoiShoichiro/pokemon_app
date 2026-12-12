@@ -1,10 +1,48 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, defaultConditions, items, jp, megaFormsFor, megaStoneFor, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, damageStatsFor, defaultConditions, items, jp, megaFormsFor, megaStoneFor, natureSign, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 import { learnedAttacks } from '../src/learnsets.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
 const dragonite = { ...newBuild('Dragonite'), ability: 'Multiscale' };
+
+test('calculator nature signs apply to the move’s damage stats without changing other stats', () => {
+  assert.deepEqual(damageStatsFor('Earthquake'), { attacker: 'atk', defender: 'def' });
+  assert.deepEqual(damageStatsFor('Flamethrower'), { attacker: 'spa', defender: 'spd' });
+  assert.deepEqual(damageStatsFor('Psyshock'), { attacker: 'spa', defender: 'def' });
+  assert.equal(natureSign('Bold', 'def'), '+');
+  assert.equal(natureSign('Bold', 'atk'), '-');
+  assert.equal(natureSign('Bold', 'spd'), '0');
+
+  const attacker = newBuild('Alakazam');
+  const defender = newBuild('Blastoise');
+  const boosted = { stat: 'spa', sign: '+' } as const;
+  const baseStats = actualStats(attacker);
+  assert.deepEqual(actualStats(attacker, boosted), { ...baseStats, spa: Math.floor(baseStats.spa * 1.1) });
+
+  const c = defaultConditions();
+  const base = damageRolls(attacker, defender, 'Psyshock', c);
+  const stronger = damageRolls(attacker, defender, 'Psyshock', c, { attacker: boosted });
+  const weaker = damageRolls(attacker, defender, 'Psyshock', c, { attacker: { stat: 'spa', sign: '-' } });
+  const guarded = damageRolls(attacker, defender, 'Psyshock', c, { defender: { stat: 'def', sign: '+' } });
+  assert.ok(stronger.rolls[0] > base.rolls[0] && weaker.rolls[0] < base.rolls[0]);
+  assert.ok(guarded.rolls[0] < base.rolls[0]);
+  assert.deepEqual(damageRolls({ ...attacker, nature: 'Modest' }, defender, 'Psyshock', c).rolls, stronger.rolls);
+});
+
+test('weather, ranks, and screens affect forward damage with a nature sign', () => {
+  const attacker = newBuild('Charizard');
+  const defender = newBuild('Venusaur');
+  const c = defaultConditions();
+  const firstRoll = (conditions: typeof c) => damageRolls(attacker, defender, 'Flamethrower', conditions,
+    { attacker: { stat: 'spa', sign: '+' } }).rolls[0];
+  const base = firstRoll(c);
+  assert.ok(firstRoll({ ...c, weather: 'Sun' }) > base);
+  assert.ok(firstRoll({ ...c, weather: 'Rain' }) < base);
+  assert.ok(firstRoll({ ...c, attacker: { ...c.attacker, boosts: { spa: 2 } } }) > base);
+  assert.ok(firstRoll({ ...c, defender: { ...c.defender, boosts: { spd: 2 } } }) < base);
+  assert.ok(firstRoll({ ...c, lightScreen: true }) < base);
+});
 
 test('Mega forms share their base selection and apply the matching stats, ability, and stone', () => {
   const charizard = { ...newBuild('Charizard'), ability: 'Solar Power', item: 'Life Orb', nature: 'Adamant' };

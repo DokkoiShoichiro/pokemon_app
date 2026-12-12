@@ -108,6 +108,12 @@ fieldset > * + * { margin-top: 7px; }
 .segmented { display: flex; width: fit-content; gap: 3px; border: 1px solid var(--line); border-radius: 8px; padding: 3px; margin-bottom: 12px; background: #f3f5f1; }
 .segmented button { border: 1px solid transparent; border-radius: 5px; color: var(--muted); font-weight: 700; background: transparent; padding: 6px 12px; font-size: 12px; }
 .segmented button[aria-pressed="true"] { border-color: #e2e8df; background: white; color: var(--green); }
+.damage-nature { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 650; }
+.damage-nature .segmented { margin: 0; }
+.damage-nature .segmented button[data-nature="上昇"] { color: #9e3129; }
+.damage-nature .segmented button[data-nature="下降"] { color: #245395; }
+.damage-nature .segmented button[data-nature="上昇"][aria-pressed="true"] { background: #fce9e5; border-color: #e7c5bc; }
+.damage-nature .segmented button[data-nature="下降"][aria-pressed="true"] { background: #e8f0ff; border-color: #c8d8f0; }
 .action { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 15px; min-height: 43px; }
 .action span { font-size: 18px; }
 .empty-result {
