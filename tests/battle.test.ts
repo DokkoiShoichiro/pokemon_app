@@ -44,6 +44,22 @@ test('weather, ranks, and screens affect forward damage with a nature sign', () 
   assert.ok(firstRoll({ ...c, lightScreen: true }) < base);
 });
 
+test('remaining HP starts at the current value and includes Focus Sash survival', () => {
+  const attacker = newBuild('Garchomp');
+  const defender = { ...newBuild('Salazzle'), item: 'Focus Sash' };
+  const c = defaultConditions();
+  const full = damageRolls(attacker, defender, 'Earthquake', c);
+  assert.equal(full.currentHP, full.maxHP);
+  assert.ok(full.rolls.every(roll => roll >= full.maxHP));
+  assert.ok(full.losses.every(loss => full.currentHP - loss === 1));
+
+  const chipped = damageRolls(attacker, defender, 'Earthquake', { ...c, defender: { ...c.defender, hp: 20 } });
+  assert.equal(chipped.currentHP, 20);
+  assert.equal(chipped.maxHP, full.maxHP);
+  assert.deepEqual(chipped.rolls, full.rolls);
+  assert.ok(chipped.losses.every(loss => chipped.currentHP - loss === 0));
+});
+
 test('Mega forms share their base selection and apply the matching stats, ability, and stone', () => {
   const charizard = { ...newBuild('Charizard'), ability: 'Solar Power', item: 'Life Orb', nature: 'Adamant' };
   charizard.points.atk = 32;

@@ -161,10 +161,20 @@ fieldset > * + * { margin-top: 7px; }
 .damage-values strong { font-size: clamp(27px, 4vw, 39px); line-height: 1.15; letter-spacing: -.03em; }
 .damage-values small { font-size: 13px; color: #c2d6cd; }
 .damage-values > span { font-size: clamp(17px, 3vw, 23px); font-weight: 750; color: #eaf3a4; }
-.damage-meter { position: relative; overflow: hidden; height: 20px; background: #3b524a; border-radius: 7px; }
-.damage-min, .damage-band { position: absolute; inset-block: 0; }
-.damage-min { inset-inline-start: 0; background: #cfe875; }
-.damage-band { background: repeating-linear-gradient(135deg, #eccb72 0 4px, #ae7b34 4px 7px); }
+.hp-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 5px; color: #c2d6cd; font-size: 12px; }
+.hp-caption strong { color: #f7fff3; }
+.damage-meter { --hp-color: #88dc85; position: relative; overflow: hidden; height: 16px; background: #3b524a; border-radius: 7px; }
+.damage-meter[data-hp="medium"] { --hp-color: #f4ca63; }
+.damage-meter[data-hp="low"] { --hp-color: #f48279; }
+.hp-possible, .hp-guaranteed { position: absolute; inset-block: 0; inset-inline-start: 0; transition: width 280ms ease-out; }
+.hp-possible { width: var(--hp-max); background: repeating-linear-gradient(135deg, var(--hp-color) 0 4px, transparent 4px 7px); opacity: .65; }
+.hp-guaranteed { width: var(--hp-min); background: var(--hp-color); }
+@starting-style {
+  .hp-possible, .hp-guaranteed { width: var(--hp-before); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp-possible, .hp-guaranteed { transition: none; }
+}
 .damage-tick { position: absolute; inset-block: 0; left: 50%; border-left: 1px solid #172b24aa; }
 .damage-scale { display: flex; justify-content: space-between; margin-top: 5px; color: #c2d6cd; font-size: 10px; }
 .roll-details { margin-top: 12px; color: var(--green); font-size: 12px; }
@@ -189,8 +199,12 @@ fieldset > * + * { margin-top: 7px; }
 .record small { display: block; margin-top: 3px; color: var(--muted); }
 footer { display: flex; gap: 10px; margin: 26px 0 18px; border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: 11px; }
 footer span:first-child { font-weight: 700; }
+@media (min-width: 791px) and (min-height: 680px) {
+  .forward-workbench > .panel { position: sticky; top: 16px; }
+}
 @media (max-width: 790px) {
   .workbench, .workbench.roster { grid-template-columns: 1fr; }
+  .forward-workbench > .panel { grid-row: 1; }
   .masthead-inner, .shell { width: calc(100% - 36px); }
   .page-heading { padding: 24px 0 20px; align-items: flex-start; }
 }

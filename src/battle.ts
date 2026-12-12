@@ -221,13 +221,15 @@ function runDamage(attacker: Build, defender: Build, name: string, c: Conditions
   const raw = typeof result.damage === 'number' ? [result.damage] : result.damage;
   if (raw.some(value => typeof value !== 'number')) throw new Error('この組み合わせでは1回分のダメージを計算できません。');
   const rolls = raw as number[];
-  const full = theDefender.curHP() === theDefender.maxHP();
+  const currentHP = theDefender.curHP();
+  const maxHP = theDefender.maxHP();
+  const full = currentHP === maxHP;
   const survives = result.defender.hasItem('Focus Sash') ||
     (result.defender.hasAbility('Sturdy') && !result.attacker.hasAbility('Mold Breaker'));
-  const losses = rolls.map(roll => Math.min(roll, theDefender.curHP() - (full && survives ? 1 : 0)));
+  const losses = rolls.map(roll => Math.min(roll, currentHP - (full && survives ? 1 : 0)));
   const { attacker: attackStat, defender: defenseStat } = moveStats(result.move);
   return {
-    rolls, losses, maxHP: theDefender.maxHP(),
+    rolls, losses, currentHP, maxHP,
     appliedItem: result.rawDesc.attackerItem,
     activeItem: result.attacker.item,
     movePower: result.rawDesc.moveBP ?? result.move.bp,

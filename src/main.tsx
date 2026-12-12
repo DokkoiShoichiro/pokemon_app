@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import {
@@ -158,8 +158,8 @@ function Candidate({ item, stat, move }: { item: ReturnType<typeof summarizeItem
 function EmptyResult({ forward = false }: { forward?: boolean }) {
   return <div className="empty-result">
     <div className="empty-art" aria-hidden="true"><span>⌕</span></div>
-    <strong>計算結果がここに表示されます</strong>
-    <p>{forward ? '攻撃側・防御側と技を選んで計算してください。' : '登録個体と相手の技を選び、実測したHPを入力してください。'}</p>
+    <strong>{forward ? '攻撃技を選んでください' : '計算結果がここに表示されます'}</strong>
+    {!forward && <p>登録個体と相手の技を選び、実測したHPを入力してください。</p>}
   </div>;
 }
 
@@ -356,8 +356,6 @@ function Forward({ records }: { records: BuildRecord[] }) {
   const [defenseSigns, setDefenseSigns] = useState<NatureSigns>({});
   const [move, setMove] = useState('Earthquake');
   const [conditions, setConditions] = useState(defaultConditions);
-  const [result, setResult] = useState<ReturnType<typeof damageRolls>>();
-  const [error, setError] = useState('');
   const attackRecord = attackId === undefined ? records[0] : records.find(r => r.id === attackId);
   const defenseRecord = defenseId === undefined ? records[1] ?? records[0] : records.find(r => r.id === defenseId);
   const attackBuild = attackRecord ?? attackDraft;
@@ -375,50 +373,44 @@ function Forward({ records }: { records: BuildRecord[] }) {
     stat: damageStats.defender,
     sign: defenseRecord ? natureSign(defenseRecord.nature, damageStats.defender) : defenseSigns[damageStats.defender] ?? '0',
   };
-  function reset() { setResult(undefined); setError(''); }
   function updateCombatant(side: 'attacker' | 'defender', next: Build, clearHp: boolean) {
-    reset();
     if (side === 'attacker' && move && !learnedAttacks(next.species).includes(move)) setMove('');
     setConditions(c => clearHp || (c[side].hp ?? 0) > actualStats(next).hp
       ? { ...c, [side]: { ...c[side], hp: undefined } } : c);
   }
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    reset();
+  let result: ReturnType<typeof damageRolls> | undefined;
+  let error = '';
+  if (selectedMove) {
     try {
-      if (!selectedMove) throw new Error('攻撃側が覚える攻撃技を選んでください。');
-      setResult(damageRolls(attacker, defender, selectedMove, conditions, {
+      result = damageRolls(attacker, defender, selectedMove, conditions, {
         attacker: attackRecord ? undefined : attackNature,
         defender: defenseRecord ? undefined : defenseNature,
-      }));
-    } catch (err) { setError(message(err)); }
+      });
+    } catch (err) { error = message(err); }
   }
-  return <div className="workbench">
-    <form className="stack" onSubmit={submit} noValidate>
+  return <div className="workbench forward-workbench">
+    <div className="stack">
       <Panel title="攻撃側" step="↗">
-          <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attackBuild} preview={attacker}
-            nature={attackNature} onNatureChange={(stat, sign) => { reset(); setAttackSigns(old => ({ ...old, [stat]: sign })); }}
-            onSelect={record => {
-              setAttackId(record?.id ?? ''); setAttackMega(undefined);
-              updateCombatant('attacker', battleForm(record ?? attackDraft), true);
-            }} onChange={next => {
-              const speciesChanged = next.species !== attackBuild.species;
-              setAttackId(''); setAttackDraft(next);
-              if (speciesChanged) setAttackMega(undefined);
-              updateCombatant('attacker', chosenBuild(next, speciesChanged ? undefined : attackMega), speciesChanged);
-            }} onMegaChange={form => {
-              setAttackMega({ form });
-              updateCombatant('attacker', battleForm(attackBuild, form), false);
-            }} onMegaAbilityChange={ability => {
-              setAttackMega({ form: attacker.species, ability }); reset();
-            }}>
-            <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves}
-              onChange={name => { reset(); setMove(name); }} />
-          </CombatantFields>
+        <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attackBuild} preview={attacker}
+          nature={attackNature} onNatureChange={(stat, sign) => setAttackSigns(old => ({ ...old, [stat]: sign }))}
+          onSelect={record => {
+            setAttackId(record?.id ?? ''); setAttackMega(undefined);
+            updateCombatant('attacker', battleForm(record ?? attackDraft), true);
+          }} onChange={next => {
+            const speciesChanged = next.species !== attackBuild.species;
+            setAttackId(''); setAttackDraft(next);
+            if (speciesChanged) setAttackMega(undefined);
+            updateCombatant('attacker', chosenBuild(next, speciesChanged ? undefined : attackMega), speciesChanged);
+          }} onMegaChange={form => {
+            setAttackMega({ form });
+            updateCombatant('attacker', battleForm(attackBuild, form), false);
+          }} onMegaAbilityChange={ability => setAttackMega({ form: attacker.species, ability })}>
+          <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves} onChange={setMove} />
+        </CombatantFields>
       </Panel>
       <Panel title="防御側" step="↓">
         <CombatantFields label="受けるポケモン" records={records} record={defenseRecord} build={defenseBuild} preview={defender}
-          nature={defenseNature} onNatureChange={(stat, sign) => { reset(); setDefenseSigns(old => ({ ...old, [stat]: sign })); }}
+          nature={defenseNature} onNatureChange={(stat, sign) => setDefenseSigns(old => ({ ...old, [stat]: sign }))}
           onSelect={record => {
             setDefenseId(record?.id ?? ''); setDefenseMega(undefined);
             updateCombatant('defender', battleForm(record ?? defenseDraft), true);
@@ -430,16 +422,13 @@ function Forward({ records }: { records: BuildRecord[] }) {
           }} onMegaChange={form => {
             setDefenseMega({ form });
             updateCombatant('defender', battleForm(defenseBuild, form), false);
-          }} onMegaAbilityChange={ability => {
-            setDefenseMega({ form: defender.species, ability }); reset();
-          }} />
+          }} onMegaAbilityChange={ability => setDefenseMega({ form: defender.species, ability })} />
       </Panel>
       <Panel title="対戦条件">
-        <BattleConditions value={conditions} onChange={c => { reset(); setConditions(c); }} reverse={false}
+        <BattleConditions value={conditions} onChange={setConditions} reverse={false}
           attackerMax={actualStats(attacker).hp} defenderMax={actualStats(defender).hp} damageStats={damageStats} />
-        <button className="primary action" type="submit">ダメージを計算 <span aria-hidden="true">→</span></button>
       </Panel>
-    </form>
+    </div>
     <Panel title="ダメージ範囲" step="↗">
       <div aria-live="polite">
         {error ? <p className="alert" role="alert">{error}</p> : result && selectedMove
@@ -450,17 +439,24 @@ function Forward({ records }: { records: BuildRecord[] }) {
   </div>;
 }
 
+function hpRange(min: number, max: number) {
+  return min === max ? String(min) : `${min}〜${max}`;
+}
+
 function DamageGraphic({ result, attacker, defender, move }: {
   result: ReturnType<typeof damageRolls>; attacker: string; defender: string; move: string;
 }) {
   const min = Math.min(...result.rolls);
   const max = Math.max(...result.rolls);
-  const minPercent = min / result.maxHP * 100;
-  const maxPercent = max / result.maxHP * 100;
-  const amount = min === max ? String(min) : `${min}〜${max}`;
+  const { currentHP, maxHP } = result;
+  const minPercent = min / maxHP * 100;
+  const maxPercent = max / maxHP * 100;
   const percent = min === max ? minPercent.toFixed(1) : `${minPercent.toFixed(1)}〜${maxPercent.toFixed(1)}`;
-  const start = Math.min(minPercent, 100);
-  const end = Math.min(maxPercent, 100);
+  const minRemaining = currentHP - Math.max(...result.losses);
+  const maxRemaining = currentHP - Math.min(...result.losses);
+  const minRemainingPercent = minRemaining / maxHP * 100;
+  const maxRemainingPercent = maxRemaining / maxHP * 100;
+  const hpLevel = minRemainingPercent <= 20 ? 'low' : minRemainingPercent <= 50 ? 'medium' : 'high';
   return <>
     <div className="damage-graphic">
       <div className="damage-matchup">
@@ -471,16 +467,22 @@ function DamageGraphic({ result, attacker, defender, move }: {
         </div>
         <div className="combatant">
           <small>防御側</small><strong>{jp(defender)}</strong>
-          <dl><div><dt>HP</dt><dd>{result.maxHP}</dd></div>
+          <dl><div><dt>HP</dt><dd>{currentHP === maxHP ? maxHP : `${currentHP} / ${maxHP}`}</dd></div>
             <div><dt>{statNames[result.defense.stat]}</dt><dd>{result.defense.value}</dd></div></dl>
         </div>
       </div>
       <div className="damage-measure">
         <span className="damage-move">{jp(move)}</span>
-        <div className="damage-values"><strong>{amount} <small>HP</small></strong><span>{percent}%</span></div>
-        <div className="damage-meter" role="img" aria-label={`最大HPに対するダメージ ${percent}%`}>
-          <div className="damage-min" style={{ width: `${start}%` }} />
-          <div className="damage-band" style={{ left: `${start}%`, width: `${end - start}%` }} />
+        <div className="damage-values"><strong>{hpRange(min, max)} <small>ダメージ</small></strong><span>{percent}%</span></div>
+        <div className="hp-caption"><span>残りHP</span><strong>{hpRange(minRemaining, maxRemaining)} / {maxHP}</strong></div>
+        <div className="damage-meter" data-hp={hpLevel} aria-hidden="true"
+          style={{
+            '--hp-before': `${currentHP / maxHP * 100}%`,
+            '--hp-min': `${minRemainingPercent}%`,
+            '--hp-max': `${maxRemainingPercent}%`,
+          } as CSSProperties}>
+          <div className="hp-possible" />
+          <div className="hp-guaranteed" />
           <span className="damage-tick" aria-hidden="true" />
         </div>
         <div className="damage-scale" aria-hidden="true"><span>0%</span><span>50%</span><span>100%</span></div>
