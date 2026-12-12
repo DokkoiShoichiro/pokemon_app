@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, damageStatsFor, defaultConditions, items, jp, megaFormsFor, megaStoneFor, natureSign, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
+import { abilityWeather, actualStats, baseForm, battleForm, candidateItemLabel, damageRolls, damageStatsFor, defaultConditions, items, jp, megaFormsFor, megaStoneFor, natureSign, newBuild, reverseDamage, reverseItemChoices, rosterItemChoices, species, summarizeItems, validateBuild, type Match } from '../src/battle.ts';
 import { learnedAttacks } from '../src/learnsets.ts';
 
 const scizor = { ...newBuild('Scizor'), ability: 'Technician' };
@@ -41,7 +41,39 @@ test('weather, ranks, and screens affect forward damage with a nature sign', () 
   assert.ok(firstRoll({ ...c, weather: 'Rain' }) < base);
   assert.ok(firstRoll({ ...c, attacker: { ...c.attacker, boosts: { spa: 2 } } }) > base);
   assert.ok(firstRoll({ ...c, defender: { ...c.defender, boosts: { spd: 2 } } }) < base);
-  assert.ok(firstRoll({ ...c, lightScreen: true }) < base);
+  assert.ok(firstRoll({ ...c, wall: true }) < base);
+});
+
+test('a single wall follows the move category and burn affects physical damage', () => {
+  const attacker = newBuild('Garchomp');
+  const defender = newBuild('Registeel');
+  const c = defaultConditions();
+  const burned = { ...c, attacker: { ...c.attacker, status: 'brn' as const } };
+  const physical = damageRolls(attacker, defender, 'Earthquake', c).rolls;
+  assert.ok(damageRolls(attacker, defender, 'Earthquake', { ...c, wall: true }).rolls[0] < physical[0]);
+  assert.ok(damageRolls(attacker, defender, 'Earthquake', burned).rolls[0] < physical[0]);
+  const special = newBuild('Alakazam');
+  const psyshock = damageRolls(special, defender, 'Psyshock', c).rolls;
+  assert.ok(damageRolls(special, defender, 'Psyshock', { ...c, wall: true }).rolls[0] < psyshock[0]);
+  assert.deepEqual(damageRolls(special, defender, 'Psyshock', burned).rolls, psyshock);
+});
+
+test('automatic weather prioritizes the attacker’s ability and supports a manual override', () => {
+  const attacker = { ...newBuild('Ninetales'), ability: 'Drought' };
+  const defender = { ...newBuild('Pelipper'), ability: 'Drizzle' };
+  const c = defaultConditions();
+  const rolls = (weather: typeof c.weather, source = attacker) => damageRolls(source, defender, 'Flamethrower', { ...c, weather }).rolls;
+  assert.deepEqual(rolls(undefined), rolls('Sun'));
+  assert.ok(rolls('Sun')[0] > rolls(null)[0] && rolls(null)[0] > rolls('Rain')[0]);
+  const flashFire = { ...attacker, ability: 'Flash Fire' };
+  assert.deepEqual(rolls(undefined, flashFire), rolls('Rain', flashFire));
+  assert.equal(abilityWeather('Sand Stream', 'Snow Warning'), 'Sand');
+  assert.equal(abilityWeather('Mega Sol', 'Snow Warning'), 'Snow');
+  const target = newBuild('Blastoise');
+  const loss = damageRolls(attacker, target, 'Flamethrower', c).losses[0];
+  const matches = reverseDamage('Ninetales', '', '', target, 'Flamethrower', c,
+    { before: actualStats(target).hp, loss, fainted: false }).matches;
+  assert.ok(matches.some(match => match.ability === 'Drought' && match.points.includes(0)));
 });
 
 test('remaining HP starts at the current value and includes Focus Sash survival', () => {

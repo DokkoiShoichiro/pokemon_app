@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  abilitiesFor, actualStats, baseForm, jp, megaFormsFor, megaStoneFor, natures, rosterItemChoices, species, statNames, stats, type Build, type BuildRecord,
+  abilitiesFor, abilityWeather, actualStats, baseForm, jp, megaFormsFor, megaStoneFor, natures, rosterItemChoices, species, statNames, stats, type Build, type BuildRecord,
   type Conditions, type DamageStat, type NatureAdjustment, type NatureSign, type SideState,
 } from './battle.ts';
 
@@ -136,14 +136,18 @@ export function StatStrip({ build, nature }: { build: Build; nature?: NatureAdju
 
 type BuildFieldsProps = { build: Build; onChange: (value: Build) => void };
 
-export function BuildSpeciesSelect({ build, onChange }: BuildFieldsProps) {
+export function BuildSpeciesSelect({ build, onChange, preferWeather = false }: BuildFieldsProps & { preferWeather?: boolean }) {
   return <SpeciesSelect label="ポケモン・フォルム" value={build.species}
-    onChange={name => onChange({
-      ...build,
-      species: name,
-      ability: abilitiesFor(name)[0] ?? '',
-      item: rosterItemChoices(name).available.includes(build.item) ? build.item : '',
-    })} />;
+    onChange={name => {
+      const abilities = abilitiesFor(name);
+      const weatherAbility = preferWeather ? abilities.find(ability => abilityWeather(ability)) : undefined;
+      onChange({
+        ...build,
+        species: name,
+        ability: weatherAbility ?? abilities[0] ?? '',
+        item: rosterItemChoices(name).available.includes(build.item) ? build.item : '',
+      });
+    }} />;
 }
 
 export function BuildModifiers({ build, onChange, preview, onMegaAbilityChange }: BuildFieldsProps & {
@@ -205,9 +209,10 @@ export function DamageNature({ value, onChange }: { value: NatureAdjustment; onC
   </div>;
 }
 
-const weather = { '': 'なし', Sun: '晴れ', Rain: '雨', Sand: 'すなあらし', Snow: '雪' };
+const weather: Record<string, string> = { '': 'なし', Sun: '晴れ', Rain: '雨', Sand: 'すなあらし', Snow: '雪' };
 const terrain = { '': 'なし', Electric: 'エレキ', Grassy: 'グラス', Misty: 'ミスト', Psychic: 'サイコ' };
-const statuses = { '': 'なし', brn: 'やけど', par: 'まひ', psn: 'どく', tox: 'もうどく', slp: 'ねむり', frz: 'こおり' };
+const otherStatuses = { '': 'なし', par: 'まひ', psn: 'どく', tox: 'もうどく', slp: 'ねむり', frz: 'こおり' };
+const statuses = { ...otherStatuses, brn: 'やけど' };
 const rankedStats = stats.filter(stat => stat !== 'hp');
 
 function Options({ choices }: { choices: Record<string, string> }) {
@@ -218,14 +223,19 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   return <label className="toggle"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{label}</label>;
 }
 
-export function BattleConditions({ value, onChange, reverse, defenderMax, attackerMax, damageStats }: {
-  value: Conditions; onChange: (v: Conditions) => void; reverse: boolean; defenderMax?: number; attackerMax?: number;
+export function BattleConditions({ value, onChange, reverse, attackerAbilities, defenderAbility, damageStats }: {
+  value: Conditions; onChange: (v: Conditions) => void; reverse: boolean;
+  attackerAbilities: readonly string[]; defenderAbility?: string;
   damageStats?: { attacker: DamageStat; defender: DamageStat };
 }) {
   const update = (patch: Partial<Conditions>) => onChange({ ...value, ...patch });
   const side = (key: 'attacker' | 'defender', patch: Partial<SideState>) => update({ [key]: { ...value[key], ...patch } });
   const sides = ['attacker', 'defender'] as const;
   const sideNames = { attacker: '攻撃側', defender: '防御側' };
+  const possibleWeather = new Set((attackerAbilities.length ? attackerAbilities : [''])
+    .map(ability => abilityWeather(ability, defenderAbility)));
+  const autoWeather = possibleWeather.size === 1 ? weather[possibleWeather.values().next().value ?? ''] : '相手の特性を比較';
+  const burned = value.attacker.status === 'brn';
   const rank = (key: typeof sides[number], stat: typeof rankedStats[number], label: string) => (
     <Select key={stat} label={label} value={String(value[key].boosts[stat] ?? 0)}
       onChange={v => side(key, { boosts: { ...value[key].boosts, [stat]: Number(v) } })}>
@@ -233,7 +243,9 @@ export function BattleConditions({ value, onChange, reverse, defenderMax, attack
     </Select>
   );
   const field = <>
-    <Select label="天候" value={value.weather ?? ''} onChange={v => update({ weather: (v || undefined) as Conditions['weather'] })}>
+    <Select label="天候" value={value.weather === undefined ? 'auto' : value.weather ?? ''}
+      onChange={v => update({ weather: v === 'auto' ? undefined : (v || null) as Conditions['weather'] })}>
+      <option value="auto">自動（{autoWeather}）</option>
       <Options choices={weather} />
     </Select>
     <Select label="フィールド" value={value.terrain ?? ''} onChange={v => update({ terrain: (v || undefined) as Conditions['terrain'] })}>
@@ -242,38 +254,28 @@ export function BattleConditions({ value, onChange, reverse, defenderMax, attack
     {damageStats && sides.map(key => rank(key, damageStats[key], `${sideNames[key]}の${statNames[damageStats[key]]}ランク`))}
     <div className="wide toggles">
       <Toggle label="急所" checked={value.critical} onChange={critical => update({ critical })} />
-      <Toggle label="リフレクター" checked={value.reflect} onChange={reflect => update({ reflect })} />
-      <Toggle label="ひかりのかべ" checked={value.lightScreen} onChange={lightScreen => update({ lightScreen })} />
-      <Toggle label="オーロラベール" checked={value.auroraVeil} onChange={auroraVeil => update({ auroraVeil })} />
+      <Toggle label="壁" checked={value.wall} onChange={wall => update({ wall })} />
+      <Toggle label="攻撃側がやけど" checked={burned} onChange={on => side('attacker', { status: on ? 'brn' : '' })} />
     </div>
   </>;
-  const combatants = sides.map(key => {
-    const max = key === 'attacker' ? attackerMax : defenderMax;
-    return <fieldset key={key}><legend>{sideNames[key]}</legend>
-      <Select label="状態異常" value={value[key].status} onChange={v => side(key, { status: v as SideState['status'] })}>
-        <Options choices={statuses} />
-      </Select>
-      {reverse && key === 'attacker' ? <Select label="相手のHP条件" value={value.attacker.hpCondition ?? ''}
-        onChange={v => side(key, { hpCondition: (v || undefined) as SideState['hpCondition'] })}>
-        <option value="">満タン</option><option value="half">最大HPの1/2</option><option value="third">最大HPの1/3以下</option>
-      </Select> : (!reverse && <NumberField label="現在HP" value={value[key].hp ?? ''} min={1} max={max}
-        placeholder={max ? `満タン（${max}）` : '満タン'} onChange={v => side(key, { hp: v ? Number(v) : undefined })} />)}
-      <Toggle label="条件付き特性が発動済み" checked={value[key].abilityOn} onChange={abilityOn => side(key, { abilityOn })} />
-      <div className="rank-grid">{rankedStats.filter(stat => stat !== damageStats?.[key])
-        .map(stat => rank(key, stat, `${statNames[stat]}ランク`))}</div>
-    </fieldset>;
-  });
-  const note = <p className="note wide">天候は技が当たる時点、能力ランクは「いかく」など登場時の特性がかかる前の値を指定します。</p>;
-  if (reverse) return <details className="conditions">
+  if (!reverse) return <div className="form-grid">{field}</div>;
+  return <details className="conditions">
     <summary>対戦条件 <span>天候・能力ランク・急所など</span></summary>
-    <div className="form-grid conditions-body">{note}{field}{combatants}</div>
+    <div className="form-grid conditions-body">
+      {field}
+      <p className="note wide">能力ランクは「いかく」など登場時の特性がかかる前の値を指定します。</p>
+      {sides.map(key => <fieldset key={key}><legend>{sideNames[key]}</legend>
+        <Select label="状態異常" value={key === 'attacker' && burned ? '' : value[key].status}
+          onChange={v => side(key, { status: v as SideState['status'] })} disabled={key === 'attacker' && burned}>
+          <Options choices={key === 'attacker' ? otherStatuses : statuses} />
+        </Select>
+        {key === 'attacker' && <Select label="相手のHP条件" value={value.attacker.hpCondition ?? ''}
+          onChange={v => side(key, { hpCondition: (v || undefined) as SideState['hpCondition'] })}>
+          <option value="">満タン</option><option value="half">最大HPの1/2</option><option value="third">最大HPの1/3以下</option>
+        </Select>}
+        <Toggle label="条件付き特性が発動済み" checked={value[key].abilityOn} onChange={abilityOn => side(key, { abilityOn })} />
+        <div className="rank-grid">{rankedStats.map(stat => rank(key, stat, `${statNames[stat]}ランク`))}</div>
+      </fieldset>)}
+    </div>
   </details>;
-  return <>
-    <div className="form-grid">{field}</div>
-    {note}
-    <details className="conditions">
-      <summary>詳細条件 <span>状態異常・現在HP・特性・{damageStats ? 'その他のランク' : '能力ランク'}</span></summary>
-      <div className="form-grid conditions-body">{combatants}</div>
-    </details>
-  </>;
 }

@@ -22,12 +22,10 @@ export type SideState = {
 export type Conditions = {
   attacker: SideState;
   defender: SideState;
-  weather?: State.Field['weather'];
+  weather?: State.Field['weather'] | null;
   terrain?: State.Field['terrain'];
   critical: boolean;
-  reflect: boolean;
-  lightScreen: boolean;
-  auroraVeil: boolean;
+  wall: boolean;
 };
 
 const labels: Record<string, string> = translations;
@@ -75,6 +73,15 @@ export function rosterItemChoices(name: string) {
 }
 
 export const abilitiesFor = (name: string) => abilityMap[name] ?? [];
+
+const weatherAbilities: ReadonlyMap<string, NonNullable<State.Field['weather']>> = new Map([
+  ['Drought', 'Sun'], ['Drizzle', 'Rain'], ['Sand Stream', 'Sand'], ['Snow Warning', 'Snow'],
+]);
+
+export function abilityWeather(attacker: string, defender?: string) {
+  return weatherAbilities.get(attacker) ?? (defender ? weatherAbilities.get(defender) : undefined);
+}
+
 export const emptyPoints = (): Points => ({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
 export const newBuild = (species = 'Garchomp'): Build => ({
   label: '', species, ability: abilitiesFor(species)[0] ?? '', nature: 'Serious', item: '', points: emptyPoints(),
@@ -95,7 +102,7 @@ export function battleForm(build: Build, form = build.species): Build {
 export const defaultConditions = (): Conditions => ({
   attacker: { boosts: {}, status: '', abilityOn: false },
   defender: { boosts: {}, status: '', abilityOn: false },
-  critical: false, reflect: false, lightScreen: false, auroraVeil: false,
+  critical: false, wall: false,
 });
 
 export function validateBuild(build: Build) {
@@ -211,9 +218,10 @@ export function damageRolls(attacker: Build, defender: Build, name: string, cond
 }
 
 function runDamage(attacker: Build, defender: Build, name: string, c: Conditions, natures?: DamageNatures) {
+  const weather = c.weather === undefined ? abilityWeather(attacker.ability, defender.ability) : c.weather ?? undefined;
   const field = new Field({
-    gameType: 'Singles', weather: c.weather, terrain: c.terrain,
-    defenderSide: { isReflect: c.reflect, isLightScreen: c.lightScreen, isAuroraVeil: c.auroraVeil },
+    gameType: 'Singles', weather, terrain: c.terrain,
+    defenderSide: { isReflect: c.wall, isLightScreen: c.wall },
   });
   const theDefender = pokemon(defender, c.defender, natures?.defender);
   const theAttacker = pokemon(attacker, c.attacker, natures?.attacker);

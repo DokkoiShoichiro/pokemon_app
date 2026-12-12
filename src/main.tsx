@@ -271,7 +271,8 @@ function Reverse({ records }: { records: BuildRecord[] }) {
               </option>)}
             </Select>}
         </div>
-        <BattleConditions value={conditions} onChange={c => { clear(); setConditions(c); }} reverse />
+        <BattleConditions value={conditions} onChange={c => { clear(); setConditions(c); }} reverse
+          attackerAbilities={ability ? [ability] : abilitiesFor(opponent)} defenderAbility={defender?.ability} />
       </Panel>
       <Panel title="観測したダメージ" step="−">
         <div className="segmented" aria-label="ダメージの入力方法">
@@ -320,7 +321,7 @@ function CombatantFields({ label, records, record, build, preview, nature, child
         {records.map(candidate => <option key={candidate.id} value={candidate.id}>{recordName(candidate)}</option>)}
       </optgroup>
     </Select>}
-    {!record && <BuildSpeciesSelect build={build} onChange={onChange} />}
+    {!record && <BuildSpeciesSelect build={build} onChange={onChange} preferWeather />}
     <MegaToggle value={preview.species} onChange={onMegaChange} />
     {children}
     {nature && <DamageNature value={nature} onChange={record ? undefined : sign => onNatureChange(nature.stat, sign)} />}
@@ -392,10 +393,8 @@ function Forward({ records }: { records: BuildRecord[] }) {
     stat: damageStats.defender,
     sign: defenseRecord ? natureSign(defenseRecord.nature, damageStats.defender) : defenseSigns[damageStats.defender] ?? '0',
   };
-  function updateCombatant(side: 'attacker' | 'defender', next: Build, clearHp: boolean) {
-    if (side === 'attacker' && move && !learnedAttacks(next.species).includes(move)) setMove('');
-    setConditions(c => clearHp || (c[side].hp ?? 0) > actualStats(next).hp
-      ? { ...c, [side]: { ...c[side], hp: undefined } } : c);
+  function updateAttackMove(species: string) {
+    if (move && !learnedAttacks(species).includes(move)) setMove('');
   }
   let result: ReturnType<typeof damageRolls> | undefined;
   let error = '';
@@ -414,20 +413,21 @@ function Forward({ records }: { records: BuildRecord[] }) {
           nature={attackNature} onNatureChange={(stat, sign) => setAttackSigns(old => ({ ...old, [stat]: sign }))}
           onSelect={record => {
             setAttackId(record?.id ?? ''); setAttackMega(undefined); setAttackPoints(undefined);
-            updateCombatant('attacker', battleForm(record ?? attackDraft), true);
+            updateAttackMove((record ?? attackDraft).species);
           }} onChange={next => {
             if (attackRecord) {
               setAttackPoints(changedPoints(attackRecord, next.points));
-              updateCombatant('attacker', chosenBuild(next, attackMega), false);
               return;
             }
             const speciesChanged = next.species !== attackBuild.species;
             setAttackId(''); setAttackDraft(next);
-            if (speciesChanged) setAttackMega(undefined);
-            updateCombatant('attacker', chosenBuild(next, speciesChanged ? undefined : attackMega), speciesChanged);
+            if (speciesChanged) {
+              setAttackMega(undefined);
+              updateAttackMove(next.species);
+            }
           }} onMegaChange={form => {
             setAttackMega({ form });
-            updateCombatant('attacker', battleForm(attackBuild, form), false);
+            updateAttackMove(form);
           }} onMegaAbilityChange={ability => setAttackMega({ form: attacker.species, ability })}>
           <MoveSelect label="攻撃技" value={selectedMove} choices={learnedMoves} onChange={setMove} />
         </CombatantFields>
@@ -437,25 +437,20 @@ function Forward({ records }: { records: BuildRecord[] }) {
           nature={defenseNature} onNatureChange={(stat, sign) => setDefenseSigns(old => ({ ...old, [stat]: sign }))}
           onSelect={record => {
             setDefenseId(record?.id ?? ''); setDefenseMega(undefined); setDefensePoints(undefined);
-            updateCombatant('defender', battleForm(record ?? defenseDraft), true);
           }} onChange={next => {
             if (defenseRecord) {
               setDefensePoints(changedPoints(defenseRecord, next.points));
-              updateCombatant('defender', chosenBuild(next, defenseMega), false);
               return;
             }
             const speciesChanged = next.species !== defenseBuild.species;
             setDefenseId(''); setDefenseDraft(next);
             if (speciesChanged) setDefenseMega(undefined);
-            updateCombatant('defender', chosenBuild(next, speciesChanged ? undefined : defenseMega), speciesChanged);
-          }} onMegaChange={form => {
-            setDefenseMega({ form });
-            updateCombatant('defender', battleForm(defenseBuild, form), false);
-          }} onMegaAbilityChange={ability => setDefenseMega({ form: defender.species, ability })} />
+          }} onMegaChange={form => setDefenseMega({ form })}
+          onMegaAbilityChange={ability => setDefenseMega({ form: defender.species, ability })} />
       </Panel>
       <Panel title="対戦条件">
         <BattleConditions value={conditions} onChange={setConditions} reverse={false}
-          attackerMax={actualStats(attacker).hp} defenderMax={actualStats(defender).hp} damageStats={damageStats} />
+          attackerAbilities={[attacker.ability]} defenderAbility={defender.ability} damageStats={damageStats} />
       </Panel>
     </div>
     <Panel title="ダメージ範囲" step="↗">
