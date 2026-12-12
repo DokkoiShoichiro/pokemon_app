@@ -8,7 +8,7 @@ import {
 } from './battle.ts';
 import {
   AbilitySelect, BattleConditions, BuildFields, BuildModifiers, BuildPoints, BuildSelect, BuildSpeciesSelect, DamageNature, MegaToggle, MoveSelect,
-  NumberField, Panel, Select, SpeciesSelect, StatStrip, recordName,
+  NumberField, Panel, RankSelect, Select, SpeciesSelect, StatStrip, recordName,
 } from './components.tsx';
 import { guestRecords, loadCloud, removeCloud, saveCloud, saveGuest, supabase } from './storage.ts';
 import { learnedAttacks } from './learnsets.ts';
@@ -305,13 +305,14 @@ function Reverse({ records }: { records: BuildRecord[] }) {
   </div>;
 }
 
-function CombatantFields({ label, records, record, build, preview, nature, children, onSelect, onChange, onMegaChange,
-  onMegaAbilityChange, onNatureChange }: {
+function CombatantFields({ label, records, record, build, preview, nature, rank, children, onSelect, onChange, onMegaChange,
+  onMegaAbilityChange, onNatureChange, onRankChange }: {
   label: string; records: BuildRecord[]; record?: BuildRecord; build: Build; preview: Build;
-  nature?: NatureAdjustment; children?: ReactNode;
+  nature?: NatureAdjustment; rank?: number; children?: ReactNode;
   onSelect: (record?: BuildRecord) => void; onChange: (build: Build) => void;
   onMegaChange: (form: string) => void; onMegaAbilityChange: (ability: string) => void;
   onNatureChange: (stat: DamageStat, sign: NatureSign) => void;
+  onRankChange: (stat: DamageStat, rank: number) => void;
 }) {
   return <div className="combatant-fields">
     {records.length > 0 && <Select label={label} value={record?.id ?? ''}
@@ -324,7 +325,10 @@ function CombatantFields({ label, records, record, build, preview, nature, child
     {!record && <BuildSpeciesSelect build={build} onChange={onChange} preferWeather />}
     <MegaToggle value={preview.species} onChange={onMegaChange} />
     {children}
-    {nature && <DamageNature value={nature} onChange={record ? undefined : sign => onNatureChange(nature.stat, sign)} />}
+    {nature && <div className="damage-modifiers">
+      <DamageNature value={nature} onChange={record ? undefined : sign => onNatureChange(nature.stat, sign)} />
+      <RankSelect stat={nature.stat} value={rank} onChange={next => onRankChange(nature.stat, next)} />
+    </div>}
     {record ? <>
       <p className="note">特性　{jp(preview.ability)}{preview.item && ` · ${jp(preview.item)}`}</p>
       <StatStrip build={preview} />
@@ -396,6 +400,9 @@ function Forward({ records }: { records: BuildRecord[] }) {
   function updateAttackMove(species: string) {
     if (move && !learnedAttacks(species).includes(move)) setMove('');
   }
+  function updateRank(side: 'attacker' | 'defender', stat: DamageStat, rank: number) {
+    setConditions(prev => ({ ...prev, [side]: { ...prev[side], boosts: { ...prev[side].boosts, [stat]: rank } } }));
+  }
   let result: ReturnType<typeof damageRolls> | undefined;
   let error = '';
   if (selectedMove) {
@@ -411,6 +418,7 @@ function Forward({ records }: { records: BuildRecord[] }) {
       <Panel title="攻撃側" step="↗">
         <CombatantFields label="攻撃するポケモン" records={records} record={attackRecord} build={attackBuild} preview={attacker}
           nature={attackNature} onNatureChange={(stat, sign) => setAttackSigns(old => ({ ...old, [stat]: sign }))}
+          rank={attackNature && conditions.attacker.boosts[attackNature.stat]} onRankChange={(stat, rank) => updateRank('attacker', stat, rank)}
           onSelect={record => {
             setAttackId(record?.id ?? ''); setAttackMega(undefined); setAttackPoints(undefined);
             updateAttackMove((record ?? attackDraft).species);
@@ -435,6 +443,7 @@ function Forward({ records }: { records: BuildRecord[] }) {
       <Panel title="防御側" step="↓">
         <CombatantFields label="受けるポケモン" records={records} record={defenseRecord} build={defenseBuild} preview={defender}
           nature={defenseNature} onNatureChange={(stat, sign) => setDefenseSigns(old => ({ ...old, [stat]: sign }))}
+          rank={defenseNature && conditions.defender.boosts[defenseNature.stat]} onRankChange={(stat, rank) => updateRank('defender', stat, rank)}
           onSelect={record => {
             setDefenseId(record?.id ?? ''); setDefenseMega(undefined); setDefensePoints(undefined);
           }} onChange={next => {
@@ -450,7 +459,7 @@ function Forward({ records }: { records: BuildRecord[] }) {
       </Panel>
       <Panel title="対戦条件">
         <BattleConditions value={conditions} onChange={setConditions} reverse={false}
-          attackerAbilities={[attacker.ability]} defenderAbility={defender.ability} damageStats={damageStats} />
+          attackerAbilities={[attacker.ability]} defenderAbility={defender.ability} />
       </Panel>
     </div>
     <Panel title="ダメージ範囲" step="↗">
